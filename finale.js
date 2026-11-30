@@ -213,7 +213,7 @@ function showAlbum(overlay) {
     <section>
       <h3 class="album__heading">Все 31 день</h3>
       ${days.map((entry) => `<article class="album__day">
-        <p class="sheet__kicker">${entry.day} декабря <span class="chip">${TYPES[entry.type].label}</span></p>
+        <p class="sheet__kicker">${entry.day} декабря</p>
         ${bodyHtml(entry)}
       </article>`).join('')}
     </section>`;

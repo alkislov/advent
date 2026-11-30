@@ -1,3 +1,4 @@
+typographAdvent(window.ADVENT);
 const { year, days } = window.ADVENT;
 
 // Перемешанный порядок, как в настоящих адвент-календарях. Собран под 4 колонки телефона:
@@ -107,7 +108,7 @@ function onDoor(door) {
 function openSheet(day) {
   const entry = days.find((d) => d.day === day);
   sheet.dataset.type = entry.type;
-  sheet.querySelector('.sheet__kicker').innerHTML = `${day} декабря <span class="chip">${TYPES[entry.type].label}</span>`;
+  sheet.querySelector('.sheet__kicker').textContent = `${day} декабря`;
   const body = sheet.querySelector('.sheet__body');
   body.innerHTML = (preview && entry.todo ? `<p class="todo">Дописать: ${esc(entry.todo)}</p>` : '') + bodyHtml(entry) + (entry.gift ? giftHtml(entry.gift) : '');
   const img = body.querySelector('.photo img');
@@ -156,10 +157,11 @@ function bodyHtml(entry) {
   }
   if (entry.type === 'coupon') {
     return `<div class="coupon">
-      <div class="coupon__head"><i data-lucide="ticket"></i>Купон № ${entry.day}</div>
+      <span class="coupon__num" aria-hidden="true">${String(entry.day).padStart(2, '0')}</span>
+      <div class="coupon__head"><i data-lucide="ticket"></i>Купон</div>
       <h2 class="coupon__title">${esc(entry.title)}</h2>
-      <p>${esc(entry.text)}</p>
-      ${entry.terms ? `<p class="coupon__terms">${esc(entry.terms)}</p>` : ''}
+      <p class="coupon__text">${esc(entry.text)}</p>
+      ${entry.terms ? `<p class="coupon__terms"><i data-lucide="heart"></i>${esc(entry.terms)}</p>` : ''}
     </div>
     ${entry.map ? `<a class="button" href="${esc(entry.map)}" target="_blank" rel="noopener"><i data-lucide="map-pin"></i>${esc(entry.place || 'Открыть на карте')}</a>` : ''}
     <p class="sheet__hint">Сделай скриншот и предъяви, когда захочешь.</p>`;
@@ -198,7 +200,11 @@ function bodyHtml(entry) {
       </div>
     </div>`;
   }
-  return `<h2 class="sheet__title">${esc(entry.title)}</h2><div class="task">${paragraphs(entry.text)}</div>`;
+  return `<div class="task">
+    <div class="task__head"><i data-lucide="sparkles"></i>Задание</div>
+    <h2 class="task__title">${esc(entry.title)}</h2>
+    <div class="task__text">${paragraphs(entry.text)}</div>
+  </div>`;
 }
 
 // Распаковка блайнд-бокса: шнурок разматывается, клапан откидывается, из коробки выезжает карточка и падает штамп.
@@ -714,4 +720,19 @@ function debounce(fn, ms) {
     clearTimeout(timer);
     timer = setTimeout(fn, ms);
   };
+}
+
+// Типограф: неразрывный пробел после коротких слов и предлогов и перед тире, чтобы они не висели в конце строки.
+// Тексты из content.js проходят через него один раз, при загрузке. Слова и знаки не меняются, только пробелы.
+function typographAdvent(advent) {
+  const fields = ['title', 'text', 'caption', 'terms', 'hint', 'gift', 'place'];
+  for (const item of [...advent.days, advent.finale]) {
+    for (const field of fields.filter((f) => typeof item[f] === 'string')) item[field] = typograph(item[field]);
+  }
+}
+
+function typograph(text) {
+  return text
+    .replace(/(?<=^|[\s(«"„])([а-яёa-z]{1,2}|для|при|под|над|без|или|что|как|про)[ \t]+/giu, '$1\u00a0')
+    .replace(/[ \t]+—/g, '\u00a0—');
 }
