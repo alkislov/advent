@@ -1,0 +1,717 @@
+const { year, days } = window.ADVENT;
+
+// Перемешанный порядок, как в настоящих адвент-календарях. Собран под 4 колонки телефона:
+// большие плитки чередуются слева и справа, сетка закрывается без дырок и на 6, и на 8 колонках.
+const ORDER = [24, 12, 3, 19, 7, 28, 6, 1, 15, 22, 9, 16, 5, 10, 17, 18, 31, 2, 8, 14, 26, 20, 29, 4, 11, 23, 27, 13, 25, 21, 30];
+// Бенто: 4 больших 2×2, 3 широких 2×1, 2 высоких 1×2, остальные 1×1. Всего 48 ячеек —
+// ровно делится на 4, 6 и 8 колонок, поэтому сетка закрывается без дырок.
+const SIZES = { 1: 'big', 14: 'big', 24: 'big', 31: 'big', 6: 'wide', 18: 'wide', 27: 'wide', 3: 'tall', 16: 'tall' };
+// Цвета по дням: от светлых в начале декабря к ночным перед Новым годом.
+const RAMP = ['pearl', 'peach', 'rose', 'lilac', 'plum', 'night'];
+// Карандашные каракули поверх крафта: звёздочка, луна, спираль, зигзаг, крестики, стрелка.
+const DOODLES = `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path vector-effect="non-scaling-stroke" d="M13 15l2.6 5.6 6 .7-4.4 4 1.2 6-5.3-3-5.2 3 1-6-4.4-4.1 6-.6z"/>
+  <path vector-effect="non-scaling-stroke" d="M84 55a7 7 0 1 0 7.5-8.5 5.3 5.3 0 1 1-7.5 8.5z"/>
+  <path vector-effect="non-scaling-stroke" d="M10 62c3-3 8 0 5 4-3.5 4-10 .5-8-5 2-6.5 12-7 14 0"/>
+  <path vector-effect="non-scaling-stroke" d="M40 7l3 3.5 3-3.5 3 3.5 3-3.5 3 3.5"/>
+  <path vector-effect="non-scaling-stroke" d="M90 22l4 4m0-4l-4 4M70 90l3 3m0-3l-3 3"/>
+  <path vector-effect="non-scaling-stroke" d="M58 93q9-6 20-2m-4-4l4 4-5 3"/>
+  <path vector-effect="non-scaling-stroke" d="M30 40h.1M95 75h.1M50 70h.1"/>
+</svg>`;
+// Застёжка как у конверта-коробки: два люверса и шнурок восьмёркой.
+const CLOSURE = `<svg viewBox="0 0 40 96" aria-hidden="true">
+  <circle class="closure__ring" cx="20" cy="14" r="10"/><circle class="closure__hole" cx="20" cy="14" r="2.6"/>
+  <circle class="closure__ring" cx="20" cy="70" r="10"/><circle class="closure__hole" cx="20" cy="70" r="2.6"/>
+  <path class="closure__string" pathLength="1" stroke-dasharray="1" d="M20 14C38 28 2 52 20 70c14 12 4 18 0 0-6-18 18-40 0-56-6 10 4 22 0 56q7 12 1 24"/>
+</svg>`;
+const TYPES = {
+  note: { label: 'Записка', icon: 'mail' },
+  photo: { label: 'Фото', icon: 'image' },
+  coupon: { label: 'Купон', icon: 'ticket' },
+  song: { label: 'Песня дня', icon: 'music' },
+  task: { label: 'Задание', icon: 'sparkles' },
+  blindbox: { label: 'Секрет', icon: 'package-open' },
+};
+
+const params = new URLSearchParams(location.search);
+// Собранная версия (scripts/build.mjs) запирает ?preview и ?today: иначе по ним можно открыть всё заранее.
+const built = window.ADVENT.built === true;
+const preview = !built && params.has('preview');
+const today = readToday();
+const storeKey = `advent-${year}-opened`;
+const opened = loadOpened();
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const finaleParam = params.has('finale');
+const finaleKey = `advent-${year}-finale`;
+const unboxedKey = `advent-${year}-unboxed`;
+let finalePending = false;
+
+const grid = document.querySelector('.calendar');
+const sheet = document.querySelector('.sheet');
+const toast = document.querySelector('.toast');
+
+renderStatus();
+renderDoors();
+revealToday();
+enableSheetSwipe();
+renderGarland();
+startCountdown();
+if (built && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+addEventListener('resize', debounce(renderGarland, 200));
+startSky();
+startSparkTrail();
+setTimeout(() => grid.classList.add('is-ready'), ORDER.length * 30 + 1000);
+// startFinale живёт в finale.js, он загружается после этого файла.
+document.querySelector('[data-surprise]').addEventListener('click', () => startFinale());
+sheet.addEventListener('close', () => {
+  if (!finalePending) return;
+  finalePending = false;
+  startFinale();
+});
+if (finaleAvailable() && (preview || !finaleSeen())) setTimeout(() => startFinale(), 1800);
+
+grid.addEventListener('click', (event) => {
+  const door = event.target.closest('.door');
+  if (door) onDoor(door);
+});
+sheet.querySelector('.sheet__close').addEventListener('click', closeSheet);
+sheet.addEventListener('click', (event) => {
+  if (event.target === sheet) closeSheet();
+});
+sheet.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  closeSheet();
+});
+
+function onDoor(door) {
+  const day = Number(door.dataset.day);
+  if (!isUnlocked(day)) {
+    door.classList.remove('is-shaking');
+    void door.offsetWidth;
+    door.classList.add('is-shaking');
+    showToast(`Это окошко откроется ${day} декабря`);
+    return;
+  }
+  if (door.classList.contains('is-open')) return openSheet(day);
+  door.classList.add('is-open');
+  door.classList.remove('is-today');
+  door.querySelector('.door__inside').innerHTML = insideHtml(days.find((d) => d.day === day), true);
+  window.lucide?.createIcons();
+  if (!reducedMotion) burst(door);
+  markOpened(day);
+  finalePending = !preview && allOpened();
+  renderStatus();
+  setTimeout(() => openSheet(day), reducedMotion ? 0 : 550);
+}
+
+function openSheet(day) {
+  const entry = days.find((d) => d.day === day);
+  sheet.dataset.type = entry.type;
+  sheet.querySelector('.sheet__kicker').innerHTML = `${day} декабря <span class="chip">${TYPES[entry.type].label}</span>`;
+  const body = sheet.querySelector('.sheet__body');
+  body.innerHTML = (preview && entry.todo ? `<p class="todo">Дописать: ${esc(entry.todo)}</p>` : '') + bodyHtml(entry) + (entry.gift ? giftHtml(entry.gift) : '');
+  const img = body.querySelector('.photo img');
+  img?.addEventListener('error', () => img.closest('.photo').classList.add('is-missing'));
+  if (img) loadPhoto(img, entry.src);
+  body.querySelector('[data-unbox]')?.addEventListener('click', unbox);
+  window.lucide?.createIcons();
+  sheet.showModal();
+  const gift = body.querySelector('.gift');
+  if (gift && !reducedMotion) {
+    window.Motion.animate(gift, { opacity: [0, 1], y: [14, 0], scale: [0.94, 1] }, { type: 'spring', visualDuration: 0.5, bounce: 0.35, delay: 0.35 });
+    window.Motion.animate(gift.querySelector('.gift__icon'), { rotate: [0, -12, 10, -6, 0] }, { duration: 0.6, ease: 'easeInOut', delay: 0.75 });
+  }
+}
+
+// В собранной версии фото зашифрованы: расшифровывает unlock.js, адрес в памяти запоминаем, чтобы не делать это дважды.
+const photoUrls = new Map();
+async function loadPhoto(img, src) {
+  if (!window.ADVENT_PHOTO) return void (img.src = src);
+  try {
+    if (!photoUrls.has(src)) photoUrls.set(src, await window.ADVENT_PHOTO(src));
+    img.src = photoUrls.get(src);
+  } catch {
+    img.closest('.photo').classList.add('is-missing');
+  }
+}
+
+// Подарок в руки: в любом окошке, где у дня есть поле gift.
+function giftHtml(gift) {
+  return `<div class="gift">
+    <span class="gift__icon"><i data-lucide="gift"></i></span>
+    <div><p class="gift__kicker">А ещё подарок в руки</p><p class="gift__title">${esc(gift)}</p></div>
+  </div>`;
+}
+
+function bodyHtml(entry) {
+  if (entry.type === 'note') {
+    return `<h2 class="sheet__title">${esc(entry.title)}</h2><div class="note">${paragraphs(entry.text)}</div>`;
+  }
+  if (entry.type === 'photo') {
+    return `<figure class="photo">
+      <img alt="${esc(entry.caption) || 'Наше фото'}">
+      <div class="photo__empty"><i data-lucide="image"></i>Здесь будет фото</div>
+      ${entry.caption ? `<figcaption>${esc(entry.caption)}</figcaption>` : ''}
+    </figure>`;
+  }
+  if (entry.type === 'coupon') {
+    return `<div class="coupon">
+      <div class="coupon__head"><i data-lucide="ticket"></i>Купон № ${entry.day}</div>
+      <h2 class="coupon__title">${esc(entry.title)}</h2>
+      <p>${esc(entry.text)}</p>
+      ${entry.terms ? `<p class="coupon__terms">${esc(entry.terms)}</p>` : ''}
+    </div>
+    ${entry.map ? `<a class="button" href="${esc(entry.map)}" target="_blank" rel="noopener"><i data-lucide="map-pin"></i>${esc(entry.place || 'Открыть на карте')}</a>` : ''}
+    <p class="sheet__hint">Сделай скриншот и предъяви, когда захочешь.</p>`;
+  }
+  if (entry.type === 'song') {
+    const link = entry.link || `https://music.yandex.ru/search?text=${encodeURIComponent(`${entry.title} ${entry.artist}`)}`;
+    const player = embedPlayer(entry.link);
+    return `<div class="song">
+      <div class="song__disc" aria-hidden="true"></div>
+      <div><h2 class="song__title">${esc(entry.title)}</h2><p class="song__artist">${esc(entry.artist)}</p></div>
+    </div>
+    <div class="note">${paragraphs(entry.text)}</div>
+    ${player ? `<iframe class="player player--${player.kind}" src="${player.src}" title="Плеер: ${esc(entry.title)}" loading="lazy" allow="autoplay; encrypted-media; clipboard-write" allowfullscreen></iframe>` : ''}
+    <a class="button${player ? ' button--quiet' : ''}" href="${esc(link)}" target="_blank" rel="noopener"><i data-lucide="${player ? 'external-link' : 'play'}"></i>${player ? 'Открыть в приложении' : 'Слушать'}</a>`;
+  }
+  if (entry.type === 'blindbox') {
+    const unboxed = isUnboxed();
+    return `<div class="blindbox"${unboxed ? ' hidden' : ''}>
+      <button class="blindbox__box" type="button" data-unbox aria-label="Развязать шнурок и открыть коробку">
+        <span class="blindbox__front">${DOODLES.replace('<svg', '<svg class="blindbox__doodles"')}
+          <span class="blindbox__series">Секретная<br>серия</span>
+          <span class="blindbox__no">№ ${entry.day} · 1/1</span>
+        </span>
+        <span class="blindbox__flap"></span>
+        ${CLOSURE.replace('<svg', '<svg class="blindbox__closure"')}
+      </button>
+      <p class="sheet__hint">Развяжи шнурок — нажми на коробку</p>
+    </div>
+    <div class="blindbox__reveal"${unboxed ? '' : ' hidden'}>
+      <div class="card">
+        ${collage('секрет')}
+        <h2 class="card__title">${esc(entry.title)}</h2>
+        <div class="card__text">${paragraphs(entry.text)}</div>
+        ${entry.hint ? `<p class="card__hint">${esc(entry.hint)}</p>` : ''}
+        <span class="stamp">secret 1/1</span>
+      </div>
+    </div>`;
+  }
+  return `<h2 class="sheet__title">${esc(entry.title)}</h2><div class="task">${paragraphs(entry.text)}</div>`;
+}
+
+// Распаковка блайнд-бокса: шнурок разматывается, клапан откидывается, из коробки выезжает карточка и падает штамп.
+async function unbox(event) {
+  const button = event.currentTarget;
+  if (button.disabled) return;
+  button.disabled = true;
+  const box = button.closest('.blindbox');
+  const reveal = box.nextElementSibling;
+  markUnboxed();
+  if (reducedMotion || !window.Motion) {
+    box.hidden = true;
+    reveal.hidden = false;
+    return;
+  }
+  const { animate } = window.Motion;
+  button.style.animation = 'none';
+  button.style.perspective = '600px';
+  await animate(button, { rotate: [0, -5, 4, -3, 2, 0] }, { duration: 0.45, ease: 'easeInOut' });
+  await animate(button.querySelector('.closure__string'), { strokeDashoffset: [0, 1] }, { duration: 0.5, ease: 'easeIn' });
+  animate(button.querySelector('.blindbox__closure'), { opacity: 0, y: -10 }, { duration: 0.2 });
+  await animate(button.querySelector('.blindbox__flap'), { rotateX: -160 }, { type: 'spring', visualDuration: 0.45, bounce: 0.25 });
+  burst(button);
+  await animate(button, { y: 30, opacity: 0 }, { duration: 0.25, ease: 'easeIn' });
+  box.hidden = true;
+  reveal.hidden = false;
+  const stamp = reveal.querySelector('.stamp');
+  stamp.style.opacity = '0';
+  await animate(reveal.querySelector('.card'), { opacity: [0, 1], y: [60, 0], rotate: [3, -1] }, { type: 'spring', visualDuration: 0.5, bounce: 0.3 });
+  animate(stamp, { opacity: [0, 0.85], scale: [2.2, 1] }, { type: 'spring', visualDuration: 0.25, bounce: 0.35 });
+}
+
+// Газетные вырезки: каждая буква на своём клочке бумаги.
+function collage(word, small = false) {
+  return `<span class="collage${small ? ' collage--small' : ''}" role="img" aria-label="${esc(word)}">${[...word].map((c) => `<span aria-hidden="true">${esc(c)}</span>`).join('')}</span>`;
+}
+
+// Плеер прямо в окошке — для ссылок на трек в Яндекс Музыке, YouTube и Spotify.
+// В адрес плеера идут только номера из ссылки, сама ссылка в него не попадает.
+function embedPlayer(link) {
+  const url = String(link ?? '');
+  const yandex = /music\.yandex\.\w+\/album\/(\d+)\/track\/(\d+)/.exec(url);
+  if (yandex) return { kind: 'yandex', src: `https://music.yandex.ru/iframe/track/${yandex[2]}/${yandex[1]}` };
+  const youtube = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/.exec(url);
+  if (youtube) return { kind: 'video', src: `https://www.youtube-nocookie.com/embed/${youtube[1]}` };
+  const spotify = /open\.spotify\.com\/(?:intl-\w+\/)?track\/(\w+)/.exec(url);
+  if (spotify) return { kind: 'spotify', src: `https://open.spotify.com/embed/track/${spotify[1]}` };
+  return null;
+}
+
+function renderDoors() {
+  grid.innerHTML = ORDER.map((day, i) => {
+    const entry = days.find((d) => d.day === day);
+    const unlocked = isUnlocked(day);
+    const open = unlocked && opened.has(day);
+    const classes = [
+      'door',
+      entry.type === 'blindbox' ? 'door--secret' : `door--${RAMP[Math.floor(((day - 1) * RAMP.length) / 31)]}`,
+      SIZES[day] && `door--${SIZES[day]}`,
+      open && 'is-open',
+      !unlocked && 'is-locked',
+      isToday(day) && !open && 'is-today',
+      !preview && unlocked && !open && today >= new Date(year, 11, 31) && 'is-missed',
+    ].filter(Boolean).join(' ');
+    const state = open ? 'открыто' : unlocked ? 'можно открыть' : 'ещё закрыто';
+    return `<button type="button" class="${classes}" style="--i:${i};--tilt:${(i * 7) % 9 - 4}deg" data-day="${day}" aria-label="${day} декабря, ${state}">
+      <span class="door__inside">${insideHtml(entry, open)}</span>
+      <span class="door__panel">
+        ${unlocked ? '' : '<i class="door__lock" data-lucide="lock"></i>'}
+        ${preview && entry.todo ? '<span class="door__todo">дописать</span>' : ''}
+        <span class="door__num">${day}</span>
+        <span class="door__month">декабря</span>
+        ${entry.type === 'blindbox' ? `<span class="door__secret">${collage('секрет', true)}</span>${DOODLES.replace('<svg', '<svg class="door__doodles"')}${CLOSURE.replace('<svg', '<svg class="door__closure"')}` : ''}
+      </span>
+    </button>`;
+  }).join('');
+  window.lucide?.createIcons();
+}
+
+// Название показываем только у открытых окошек: у закрытых оно было бы видно в коде страницы заранее.
+function insideHtml(entry, open) {
+  const icon = `<i data-lucide="${TYPES[entry.type].icon}"></i>`;
+  if (!open) return icon + TYPES[entry.type].label;
+  return `${icon}<span class="door__title">${esc(entry.title || entry.caption || TYPES[entry.type].label)}</span>`;
+}
+
+// Если сегодняшнее окошко ниже первого экрана — мягко докручиваем к нему после появления плиток.
+function revealToday() {
+  const door = grid.querySelector('.door.is-today');
+  if (!door || door.getBoundingClientRect().bottom <= innerHeight) return;
+  setTimeout(() => door.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' }), reducedMotion ? 0 : 1200);
+}
+
+// Свайп вниз закрывает окно на телефоне. Тянется, только когда окно прокручено к началу.
+function enableSheetSwipe() {
+  let startY = null;
+  let startTime = 0;
+  let dy = 0;
+  let dragging = false;
+  let settle = null;
+  sheet.addEventListener('touchstart', (event) => {
+    if (event.touches.length > 1 || sheet.scrollTop > 0) return;
+    settle?.stop();
+    startY = event.touches[0].clientY;
+    startTime = performance.now();
+    dy = 0;
+    dragging = false;
+  }, { passive: true });
+  sheet.addEventListener('touchmove', (event) => {
+    if (startY === null) return;
+    dy = Math.max(0, event.touches[0].clientY - startY);
+    if (!dragging && dy > 8 && sheet.scrollTop <= 0) dragging = true;
+    if (!dragging) return;
+    event.preventDefault();
+    sheet.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  sheet.addEventListener('touchend', async () => {
+    if (startY === null) return;
+    startY = null;
+    if (!dragging) return;
+    const fast = dy / (performance.now() - startTime) > 0.6;
+    const { animate } = window.Motion ?? {};
+    if (dy > 110 || fast) {
+      if (animate && !reducedMotion) await animate(sheet, { y: [dy, innerHeight], opacity: [1, 0] }, { duration: 0.22, ease: 'easeIn' });
+      sheet.close();
+      sheet.style.transform = '';
+      sheet.style.opacity = '';
+      return;
+    }
+    if (!animate || reducedMotion) {
+      sheet.style.transform = '';
+      return;
+    }
+    settle = animate(sheet, { y: [dy, 0] }, { type: 'spring', visualDuration: 0.3, bounce: 0.25 });
+    await settle;
+    sheet.style.transform = '';
+  });
+}
+
+function renderStatus() {
+  const start = new Date(year, 11, 1);
+  const done = [...opened].filter(isUnlocked).length;
+  const progress = document.querySelector('.progress');
+  const left = Math.round((start - today) / 86400000);
+  const inDecember = today.getFullYear() === year && today.getMonth() === 11;
+  document.querySelector('[data-progress-label]').textContent = today < start
+    ? `До первого окошка — ${left} ${plural(left, 'день', 'дня', 'дней')}`
+    : inDecember ? `Сегодня ${today.getDate()} декабря` : 'С Новым годом!';
+  const available = days.filter((d) => isUnlocked(d.day)).length;
+  const total = inDecember ? available : 31;
+  document.querySelector('[data-progress-count]').textContent = done;
+  document.querySelector('[data-progress-total]').textContent = total;
+  progress.style.setProperty('--progress', `${(done / 31) * 100}%`);
+  progress.style.setProperty('--available', `${(available / 31) * 100}%`);
+  progress.classList.toggle('is-empty', done === 0);
+  const bar = progress.querySelector('[role="progressbar"]');
+  bar.setAttribute('aria-valuenow', done);
+  bar.setAttribute('aria-valuetext', `открыто ${done} из ${total}`);
+  const missed = !preview && today >= new Date(year, 11, 31) ? 31 - done : 0;
+  const behind = days.filter((d) => isUnlocked(d.day) && !isToday(d.day) && !opened.has(d.day)).length;
+  const todoCount = days.filter((d) => d.todo).length + (window.ADVENT.finale.todo ? 1 : 0);
+  const note = document.querySelector('[data-progress-note]');
+  note.hidden = !preview && !missed && !behind;
+  note.textContent = preview
+    ? `Режим просмотра: всё открыто, отметки не сохраняются. Дописать: ${todoCount}`
+    : missed
+      ? `Чтобы увидеть сюрприз, открой ещё ${missed} ${plural(missed, 'окошко', 'окошка', 'окошек')}`
+      : `${behind} ${plural(behind, 'окошко', 'окошка', 'окошек')} за прошлые дни ${plural(behind, 'ждёт', 'ждут', 'ждут')} тебя`;
+  document.querySelector('[data-surprise]').hidden = !finaleAvailable();
+}
+
+// Отсчёт до следующего окошка. Когда наступает новый день (в том числе пока вкладка висела в фоне
+// на телефоне), страница перезагружается, чтобы открылось новое окошко.
+function startCountdown() {
+  const el = document.querySelector('[data-countdown]');
+  const next = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  const overridden = params.has('today') && !built;
+  el.hidden = preview || next < new Date(year, 11, 1) || next > new Date(year, 11, 31);
+  const update = () => {
+    const now = new Date();
+    if (!overridden && now >= next && !sheet.open && !document.querySelector('.finale')) return location.reload();
+    if (el.hidden) return;
+    const minutes = Math.max(1, Math.ceil((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now) / 60000));
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    el.querySelector('span').textContent = `${next.getDate() === 1 ? 'Первое' : 'Следующее'} окошко через ${h ? `${h} ч ` : ''}${m} мин`;
+  };
+  update();
+  setInterval(update, 30000);
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && update());
+}
+
+function allOpened() {
+  return days.every((d) => opened.has(d.day));
+}
+
+function finaleAvailable() {
+  return preview ? finaleParam : allOpened();
+}
+
+function finaleSeen() {
+  try {
+    return localStorage.getItem(finaleKey) === 'seen';
+  } catch {
+    return false;
+  }
+}
+
+function paragraphs(s) {
+  return esc(s).split('\n\n').map((p) => `<p>${p.replaceAll('\n', '<br>')}</p>`).join('');
+}
+
+function renderGarland() {
+  const garland = document.querySelector('.garland');
+  const count = Math.max(9, Math.round(innerWidth / 54));
+  const bulbs = Array.from({ length: count }, (_, i) => {
+    const t = (i + 0.5) / count;
+    return `<span class="bulb bulb--${i % 4}" style="left:${t * 100}%;top:${2 + 72 * t * (1 - t)}px;animation-delay:${((i * 0.37) % 2.4).toFixed(2)}s"></span>`;
+  }).join('');
+  garland.innerHTML = `<svg viewBox="0 0 100 40" preserveAspectRatio="none"><path d="M0,2 Q50,38 100,2" /></svg>${bulbs}`;
+}
+
+function startSky() {
+  const canvas = document.querySelector('.sky');
+  const ctx = canvas.getContext('2d');
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const sprites = {
+    dot: [sprite(12, dpr, (g, px) => {
+      g.fillStyle = '#fff';
+      g.beginPath();
+      g.arc(0, 0, px * 0.25, 0, Math.PI * 2);
+      g.fill();
+    })],
+    crystal: [sprite(28, dpr, drawCrystal)],
+    flower: ['#f6b3cd', '#d6c0f4', '#ffffff', '#f9cbb3'].map((color) => sprite(40, dpr, (g, px) => drawFlower(g, px, color))),
+    heart: ['#f49ac1', '#e87aa9', '#d9b8f5'].map((color) => sprite(32, dpr, (g, px) => drawHeart(g, px, color))),
+    star: ['#fff3c4', '#ffffff', '#ffd1e6'].map((color) => sprite(24, dpr, (g, px) => drawStar(g, px, color))),
+  };
+  const sizes = { dot: 10, crystal: 20, flower: 32, heart: 22, star: 18 };
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const count = (per, min) => Math.max(min, Math.round(innerWidth / per));
+  let items = [];
+
+  const spawn = (kind) => {
+    const depth = 0.45 + Math.random() * 0.55;
+    return {
+      kind,
+      img: pick(sprites[kind]),
+      x: Math.random() * innerWidth,
+      y: Math.random() * innerHeight,
+      size: sizes[kind] * depth * (0.8 + Math.random() * 0.4),
+      speed: (kind === 'flower' || kind === 'heart' ? 0.35 : 0.45) * depth + Math.random() * 0.2,
+      sway: Math.random() * Math.PI * 2,
+      angle: kind === 'heart' ? 0 : Math.random() * Math.PI * 2,
+      spin: kind === 'dot' || kind === 'heart' ? 0 : (Math.random() - 0.5) * 0.02,
+      alpha: 0.5 + depth * 0.5,
+      phase: Math.random() * Math.PI * 2,
+    };
+  };
+  const resize = () => {
+    canvas.width = innerWidth * dpr;
+    canvas.height = innerHeight * dpr;
+    const kinds = [
+      ...Array(count(16, 20)).fill('dot'),
+      ...Array(count(110, 4)).fill('crystal'),
+      ...Array(count(55, 8)).fill('flower'),
+      ...Array(count(90, 5)).fill('heart'),
+      ...Array(count(70, 6)).fill('star'),
+    ];
+    items = kinds.map(spawn);
+  };
+  const draw = () => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const p of items) {
+      const cos = Math.cos(p.angle) * dpr;
+      const sin = Math.sin(p.angle) * dpr;
+      ctx.globalAlpha = p.alpha;
+      ctx.setTransform(cos, sin, -sin, cos, p.x * dpr, p.y * dpr);
+      ctx.drawImage(p.img, -p.size / 2, -p.size / 2, p.size, p.size);
+    }
+  };
+  const step = () => {
+    for (const p of items) {
+      // Звёздочки не падают, а мерцают на месте.
+      if (p.kind === 'star') {
+        p.phase += 0.03;
+        p.alpha = 0.15 + 0.85 * (0.5 + 0.5 * Math.sin(p.phase));
+        continue;
+      }
+      p.y += p.speed;
+      p.sway += 0.012;
+      p.x += Math.sin(p.sway) * 0.35;
+      p.angle = p.kind === 'heart' ? Math.sin(p.sway) * 0.35 : p.angle + p.spin;
+      if (p.y > innerHeight + p.size) Object.assign(p, { y: -p.size, x: Math.random() * innerWidth });
+    }
+  };
+
+  resize();
+  addEventListener('resize', debounce(() => {
+    resize();
+    if (reducedMotion) draw();
+  }, 200));
+  // Без анимаций — один неподвижный кадр.
+  if (reducedMotion) return draw();
+  const tick = () => {
+    step();
+    draw();
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+function startSparkTrail() {
+  if (reducedMotion) return;
+  let last = 0;
+  addEventListener('pointermove', (event) => {
+    if (event.pointerType !== 'mouse' || event.timeStamp - last < 45) return;
+    last = event.timeStamp;
+    sparks(event.clientX, event.clientY, 1);
+  });
+  addEventListener('pointerdown', (event) => sparks(event.clientX, event.clientY, 6));
+}
+
+function sparks(x, y, n) {
+  const colors = ['var(--gold)', 'var(--rose)', 'var(--lilac)', 'var(--accent)', '#fff'];
+  for (let i = 0; i < n; i++) {
+    const el = document.createElement('span');
+    el.className = 'spark';
+    const angle = Math.random() * Math.PI * 2;
+    const dist = n > 1 ? 20 + Math.random() * 30 : 8 + Math.random() * 12;
+    el.style.cssText = `left:${x}px;top:${y}px;--dx:${(Math.cos(angle) * dist).toFixed(1)}px;--dy:${(Math.sin(angle) * dist + 10).toFixed(1)}px;--s:${(7 + Math.random() * 7).toFixed(1)}px;--c:${colors[Math.floor(Math.random() * colors.length)]}`;
+    document.body.append(el);
+    setTimeout(() => el.remove(), 800);
+  }
+}
+
+// Каждая фигура рисуется один раз в отдельный холст: тень на холсте дорогая для телефона.
+function sprite(px, dpr, paint) {
+  const c = document.createElement('canvas');
+  c.width = c.height = Math.ceil(px * dpr);
+  const g = c.getContext('2d');
+  g.scale(dpr, dpr);
+  g.translate(px / 2, px / 2);
+  g.shadowColor = 'rgba(140, 90, 160, 0.4)';
+  g.shadowBlur = 3;
+  paint(g, px);
+  return c;
+}
+
+function drawFlower(g, px, color) {
+  const r = px * 0.3;
+  g.fillStyle = color;
+  for (let k = 0; k < 5; k++) {
+    g.save();
+    g.rotate((k * Math.PI * 2) / 5);
+    g.beginPath();
+    g.ellipse(0, -r * 0.62, r * 0.4, r * 0.62, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+  g.shadowBlur = 0;
+  g.fillStyle = '#f3c15f';
+  g.beginPath();
+  g.arc(0, 0, r * 0.3, 0, Math.PI * 2);
+  g.fill();
+}
+
+function drawCrystal(g, px) {
+  const r = px * 0.34;
+  g.strokeStyle = '#fff';
+  g.lineWidth = 1.4;
+  g.lineCap = 'round';
+  for (let k = 0; k < 6; k++) {
+    g.save();
+    g.rotate((k * Math.PI) / 3);
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(0, -r);
+    g.moveTo(0, -r * 0.55);
+    g.lineTo(-r * 0.22, -r * 0.78);
+    g.moveTo(0, -r * 0.55);
+    g.lineTo(r * 0.22, -r * 0.78);
+    g.stroke();
+    g.restore();
+  }
+}
+
+function drawHeart(g, px, color) {
+  const s = px * 0.34;
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(0, s * 0.9);
+  g.bezierCurveTo(-s * 1.3, 0, -s * 0.9, -s * 1.1, 0, -s * 0.45);
+  g.bezierCurveTo(s * 0.9, -s * 1.1, s * 1.3, 0, 0, s * 0.9);
+  g.fill();
+}
+
+function drawStar(g, px, color) {
+  const outer = px * 0.4;
+  const inner = outer * 0.22;
+  g.fillStyle = color;
+  g.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const r = k % 2 ? inner : outer;
+    const a = (k * Math.PI) / 4 - Math.PI / 2;
+    g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  g.closePath();
+  g.fill();
+}
+
+function burst(door) {
+  const rect = door.getBoundingClientRect();
+  const colors = ['var(--gold)', 'var(--rose)', 'var(--lilac)', '#fff', 'var(--accent)'];
+  const el = document.createElement('div');
+  el.className = 'burst';
+  el.style.left = `${rect.left + rect.width / 2}px`;
+  el.style.top = `${rect.top + rect.height / 2}px`;
+  el.innerHTML = Array.from({ length: 16 }, (_, i) => {
+    const angle = (i / 16) * Math.PI * 2 + Math.random() * 0.4;
+    const dist = 50 + Math.random() * 60;
+    return `<span style="--dx:${(Math.cos(angle) * dist).toFixed(1)}px;--dy:${(Math.sin(angle) * dist - 20).toFixed(1)}px;--rot:${Math.round(Math.random() * 360)}deg;--s:${(6 + Math.random() * 6).toFixed(1)}px;--c:${colors[i % colors.length]};--r:${i % 2 ? '50%' : '50% 0'}"></span>`;
+  }).join('');
+  document.body.append(el);
+  setTimeout(() => el.remove(), 1000);
+}
+
+function closeSheet() {
+  if (reducedMotion || !sheet.open) return sheet.close();
+  if (sheet.classList.contains('is-closing')) return;
+  sheet.classList.add('is-closing');
+  setTimeout(() => {
+    sheet.classList.remove('is-closing');
+    sheet.close();
+  }, 200);
+}
+
+function showToast(text) {
+  toast.textContent = text;
+  toast.classList.add('is-visible');
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => toast.classList.remove('is-visible'), 2400);
+}
+
+// ?today=2026-12-10 — посмотреть календарь глазами любого дня.
+function readToday() {
+  const match = !built && /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.get('today') ?? '');
+  const now = match ? new Date(+match[1], +match[2] - 1, +match[3]) : new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+function isUnlocked(day) {
+  return preview || today >= new Date(year, 11, day);
+}
+
+function isToday(day) {
+  return today.getTime() === new Date(year, 11, day).getTime();
+}
+
+function loadOpened() {
+  if (preview) return new Set();
+  try {
+    return new Set(JSON.parse(localStorage.getItem(storeKey) ?? '[]'));
+  } catch {
+    return new Set();
+  }
+}
+
+function markOpened(day) {
+  opened.add(day);
+  if (preview) return;
+  try {
+    localStorage.setItem(storeKey, JSON.stringify([...opened]));
+  } catch {
+    // Приватный режим браузера: окошко откроется, но не запомнится.
+  }
+}
+
+function isUnboxed() {
+  if (preview) return false;
+  try {
+    return localStorage.getItem(unboxedKey) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markUnboxed() {
+  if (preview) return;
+  try {
+    localStorage.setItem(unboxedKey, '1');
+  } catch {
+    // Приватный режим: в следующий раз коробка снова будет закрыта.
+  }
+}
+
+function plural(n, one, few, many) {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+  return many;
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+function debounce(fn, ms) {
+  let timer;
+  return () => {
+    clearTimeout(timer);
+    timer = setTimeout(fn, ms);
+  };
+}
