@@ -757,36 +757,66 @@ body {
   text-wrap: balance;
 }
 
+/* Песня — ночной плеер «Сейчас играет»: тёмная карточка, эквалайзер, плеер сверху, ниже название и текст. */
 .song {
+  padding: 18px;
+  border-radius: 22px;
+  background: radial-gradient(120% 80% at 100% 0, color-mix(in srgb, var(--accent) 45%, transparent), transparent 60%), linear-gradient(160deg, var(--night-from), var(--night-mid));
+  color: var(--night-ink);
+  box-shadow: 0 22px 40px -18px rgba(22, 12, 36, 0.6);
+}
+.song__now {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 16px;
-  /* Песня — обложка пластинки. */
-  padding: 14px;
-  border-radius: 18px;
-  background: radial-gradient(circle at 85% 15%, rgba(255, 255, 255, 0.25), transparent 50%), linear-gradient(135deg, var(--plum), color-mix(in srgb, var(--lilac) 80%, var(--rose)));
-  color: var(--plum-ink);
-  box-shadow: 0 14px 26px -14px var(--shadow);
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.75;
 }
-.song__disc {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--paper) 0 9px, #2a211b 10px 100%);
-  box-shadow: inset 0 0 0 14px #2a211b, inset 0 0 0 15px #3a2e26, inset 0 0 0 22px #2a211b, inset 0 0 0 23px #3a2e26;
-}
-.sheet[open] .song__disc { animation: spin 6s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
+.song__eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.song__eq i { width: 3px; border-radius: 2px; background: var(--rose); transform-origin: 50% 100%; animation: eq 0.9s ease-in-out infinite alternate; }
+.song__eq i:nth-child(1) { height: 5px; }
+.song__eq i:nth-child(2) { height: 12px; animation-delay: -0.3s; }
+.song__eq i:nth-child(3) { height: 8px; animation-delay: -0.6s; }
+@keyframes eq { to { transform: scaleY(0.35); } }
+.song .player { margin: 14px 0 16px; border-radius: 14px; }
 .song__title {
-  margin: 0;
-  font: 700 22px/1.15 var(--font-display);
-  letter-spacing: -0.01em;
+  margin: 14px 0 0;
+  font: 700 24px/1.1 var(--font-display);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
 }
-.song__artist { margin: 4px 0 0 !important; color: inherit; opacity: 0.8; }
+.song .player + .song__title { margin-top: 0; }
+.sheet__body .song__artist { margin: 4px 0 12px; font-weight: 600; color: var(--rose); }
+.song__text { font: 400 16px/1.5 var(--font-body); opacity: 0.9; text-wrap: pretty; }
+.song__text p { margin: 0 0 8px; }
+.song__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--night-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  opacity: 0.85;
+}
+.song__link:hover { opacity: 1; }
+.song__link:focus-visible { outline: 2px solid var(--rose); outline-offset: 3px; border-radius: 4px; }
+.song__link svg { width: 16px; height: 16px; }
+/* Без плеера — заметная кнопка «Слушать» (поиск в Яндекс Музыке). */
+.song__link--play {
+  justify-content: center;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 14px;
+  border-radius: var(--r-pill);
+  background: var(--night-ink);
+  color: var(--night-mid);
+  opacity: 1;
+}
 
 .button {
   display: inline-flex;
@@ -805,13 +835,6 @@ body {
 .button:hover { background: var(--plum-hover); }
 .button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .button svg { width: 18px; height: 18px; }
-.button--quiet {
-  min-height: 44px;
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--plum);
-  color: var(--plum);
-}
-.button--quiet:hover { background: var(--paper-line); }
 
 /* Плеер песни: высоты — как у встраиваемых плееров самих сервисов. */
 .player {

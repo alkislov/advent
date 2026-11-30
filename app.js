@@ -170,12 +170,13 @@ function bodyHtml(entry) {
     const link = entry.link || `https://music.yandex.ru/search?text=${encodeURIComponent(`${entry.title} ${entry.artist}`)}`;
     const player = embedPlayer(entry.link);
     return `<div class="song">
-      <div class="song__disc" aria-hidden="true"></div>
-      <div><h2 class="song__title">${esc(entry.title)}</h2><p class="song__artist">${esc(entry.artist)}</p></div>
-    </div>
-    <div class="note">${paragraphs(entry.text)}</div>
-    ${player ? `<iframe class="player player--${player.kind}" src="${player.src}" title="Плеер: ${esc(entry.title)}" loading="lazy" allow="autoplay; encrypted-media; clipboard-write" allowfullscreen></iframe>` : ''}
-    <a class="button${player ? ' button--quiet' : ''}" href="${esc(link)}" target="_blank" rel="noopener"><i data-lucide="${player ? 'external-link' : 'play'}"></i>${player ? 'Открыть в приложении' : 'Слушать'}</a>`;
+      <span class="song__now"><span class="song__eq" aria-hidden="true"><i></i><i></i><i></i></span>Сейчас играет</span>
+      ${player ? `<iframe class="player player--${player.kind}" src="${player.src}" title="Плеер: ${esc(entry.title)}" loading="lazy" allow="autoplay; encrypted-media; clipboard-write" allowfullscreen></iframe>` : ''}
+      <h2 class="song__title">${esc(entry.title)}</h2>
+      <p class="song__artist">${esc(entry.artist)}</p>
+      <div class="song__text">${paragraphs(entry.text)}</div>
+      <a class="song__link${player ? '' : ' song__link--play'}" href="${esc(link)}" target="_blank" rel="noopener"><i data-lucide="${player ? 'external-link' : 'play'}"></i>${player ? 'Открыть в приложении' : 'Слушать'}</a>
+    </div>`;
   }
   if (entry.type === 'blindbox') {
     const unboxed = isUnboxed();
