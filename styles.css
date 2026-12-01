@@ -112,6 +112,10 @@
 
 html { -webkit-text-size-adjust: 100%; }
 
+/* Типографика: заголовки ровными строками, в абзацах последняя строка не остаётся из одного слова. */
+h1, h2, h3 { text-wrap: balance; }
+p, li, figcaption { text-wrap: pretty; }
+
 /* Страница и окна не оттягиваются за край при прокрутке, полос прокрутки не видно. */
 html, body { overscroll-behavior: none; }
 * { scrollbar-width: none; }
