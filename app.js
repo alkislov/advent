@@ -153,7 +153,8 @@ function bodyHtml(entry) {
       <img alt="${esc(entry.caption) || 'Наше фото'}">
       <div class="photo__empty"><i data-lucide="image"></i>Здесь будет фото</div>
       ${entry.caption ? `<figcaption>${esc(entry.caption)}</figcaption>` : ''}
-    </figure>`;
+    </figure>
+    ${entry.text ? `<div class="note photo__text">${paragraphs(entry.text)}</div>` : ''}`;
   }
   if (entry.type === 'coupon') {
     return `<div class="coupon">
