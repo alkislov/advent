@@ -28,6 +28,7 @@ const CLOSURE = `<svg viewBox="0 0 40 96" aria-hidden="true">
 const TYPES = {
   note: { label: 'Записка', icon: 'mail' },
   photo: { label: 'Фото', icon: 'image' },
+  photos: { label: 'Фото', icon: 'image' },
   coupon: { label: 'Купон', icon: 'ticket' },
   song: { label: 'Песня дня', icon: 'music' },
   task: { label: 'Задание', icon: 'sparkles' },
@@ -111,9 +112,7 @@ function openSheet(day) {
   sheet.querySelector('.sheet__kicker').textContent = `${day} декабря`;
   const body = sheet.querySelector('.sheet__body');
   body.innerHTML = (preview && entry.todo ? `<p class="todo">Дописать: ${esc(entry.todo)}</p>` : '') + bodyHtml(entry) + (entry.gift ? giftHtml(entry.gift) : '');
-  const img = body.querySelector('.photo img');
-  img?.addEventListener('error', () => img.closest('.photo').classList.add('is-missing'));
-  if (img) loadPhoto(img, entry.src);
+  mountPhotos(body);
   body.querySelector('[data-unbox]')?.addEventListener('click', unbox);
   window.lucide?.createIcons();
   sheet.showModal();
@@ -126,13 +125,183 @@ function openSheet(day) {
 
 // В собранной версии фото зашифрованы: расшифровывает unlock.js, адрес в памяти запоминаем, чтобы не делать это дважды.
 const photoUrls = new Map();
-async function loadPhoto(img, src) {
+async function loadPhoto(img) {
+  const { src } = img.dataset;
   if (!window.ADVENT_PHOTO) return void (img.src = src);
   try {
-    if (!photoUrls.has(src)) photoUrls.set(src, await window.ADVENT_PHOTO(src));
-    img.src = photoUrls.get(src);
+    if (!photoUrls.has(src)) photoUrls.set(src, window.ADVENT_PHOTO(src));
+    img.src = await photoUrls.get(src);
   } catch {
-    img.closest('.photo').classList.add('is-missing');
+    photoUrls.delete(src);
+    img.closest('.photo, .snap').classList.add('is-missing');
+  }
+}
+
+// Загружает фото и оживляет стопки внутри root: в окошке и в финальном альбоме (там сразу коллаж).
+function mountPhotos(root, { wall = false } = {}) {
+  for (const img of root.querySelectorAll('img[data-src]')) {
+    img.addEventListener('error', () => img.closest('.photo, .snap').classList.add('is-missing'));
+  }
+  loadInOrder([...root.querySelectorAll('.photo img')]);
+  for (const snaps of root.querySelectorAll('.snaps')) enableSnaps(snaps, wall);
+}
+
+// По четыре за раз и по порядку: на медленном интернете первые фото приходят сразу, а не вместе со всеми пятьюдесятью.
+function loadInOrder(imgs) {
+  const queue = [...imgs];
+  for (let i = 0; i < 4; i++) {
+    (async () => {
+      while (queue.length) await loadPhoto(queue.shift());
+    })();
+  }
+}
+
+// Стопка фото: верхнее смахивается в любую сторону (или нажатием), после последнего все разлетаются в коллаж.
+// Нажатие на фото в коллаже снова открывает стопку на нём.
+// Поворот в покое — свойство rotate в CSS, а transform целиком у перетаскивания и полёта: друг другу не мешают.
+function enableSnaps(snaps, startWithWall) {
+  const view = snaps.querySelector('.snaps__view');
+  const stage = snaps.querySelector('.snaps__stage');
+  const wall = snaps.querySelector('.snaps__wall');
+  const hint = snaps.querySelector('.sheet__hint');
+  const count = snaps.querySelector('.snaps__count');
+  const back = snaps.querySelector('[data-snaps-back]');
+  const next = snaps.querySelector('[data-snaps-next]');
+  const all = snaps.querySelector('[data-snaps-all]');
+  const cards = [...stage.children];
+  const tiles = [...wall.children];
+  const pictures = cards.map((card) => card.querySelector('img'));
+  const motion = reducedMotion ? undefined : window.Motion;
+  const flights = new Map();
+  let index = 0;
+  let drag = null;
+  let dragged = false;
+
+  stage.addEventListener('pointerdown', (event) => {
+    dragged = false;
+    if (!event.isPrimary || event.button !== 0) return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now(), dx: 0, axis: null };
+  });
+  stage.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== drag?.id || drag.axis === 'y') return;
+    drag.dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.axis) {
+      if (Math.max(Math.abs(drag.dx), Math.abs(dy)) <= 8) return;
+      drag.axis = Math.abs(drag.dx) > Math.abs(dy) ? 'x' : 'y';
+      dragged = true;
+      if (drag.axis === 'y') return;
+      stage.setPointerCapture(event.pointerId);
+      flights.get(cards[index])?.stop();
+    }
+    cards[index].style.transform = `translateX(${drag.dx}px) rotate(${drag.dx / 18}deg)`;
+  });
+  stage.addEventListener('pointerup', (event) => endDrag(event, true));
+  stage.addEventListener('pointercancel', (event) => endDrag(event, false));
+  // Пока фото тянут вбок, окно не должно ехать вниз за пальцем (enableSheetSwipe).
+  stage.addEventListener('touchmove', (event) => {
+    if (drag?.axis === 'x') event.stopPropagation();
+  }, { passive: true });
+  stage.addEventListener('click', () => {
+    if (!dragged) go(1);
+  });
+  next.addEventListener('click', () => go(1));
+  back.addEventListener('click', () => go(-1));
+  all.addEventListener('click', showWall);
+  for (const tile of tiles) tile.addEventListener('click', () => showView(Number(tile.dataset.index)));
+
+  sync();
+  // Маленькие копии для коллажа — сразу за первыми фото стопки, пока Мари листает.
+  loadInOrder(tiles.map((tile) => tile.querySelector('img')));
+  if (startWithWall) showWall({ still: true });
+
+  function endDrag(event, released) {
+    if (event.pointerId !== drag?.id) return;
+    const { dx, axis, time } = drag;
+    drag = null;
+    if (axis !== 'x') return;
+    const fast = Math.abs(dx) / (performance.now() - time) > 0.5;
+    if (released && (Math.abs(dx) > 80 || fast)) return go(1, dx);
+    fly(cards[index], { x: [dx, 0], rotate: [dx / 18, 0] }, { type: 'spring', visualDuration: 0.3, bounce: 0.25 });
+  }
+
+  function go(step, fromX = 0) {
+    if (step < 0 && index === 0) return;
+    if (step > 0 && index === cards.length - 1) {
+      cards[index].style.transform = '';
+      return showWall();
+    }
+    const card = cards[step > 0 ? index : index - 1];
+    const side = fromX ? Math.sign(fromX) : -1;
+    const far = side * (stage.offsetWidth + 80);
+    index += step;
+    sync();
+    if (step > 0) {
+      card.classList.add('is-leaving');
+      fly(card, { x: [fromX, far], rotate: [fromX / 18, side * 18] }, { duration: 0.35, ease: 'easeOut' });
+      return;
+    }
+    fly(card, { x: [far, 0], rotate: [side * 18, 0] }, { type: 'spring', visualDuration: 0.35, bounce: 0.2 });
+  }
+
+  async function fly(card, keyframes, options) {
+    flights.get(card)?.stop();
+    if (motion) {
+      const flight = motion.animate(card, keyframes, options);
+      flights.set(card, flight);
+      await flight;
+      // Пока фото летело, его могли вернуть или схватить пальцем: тогда за него отвечает уже новое движение.
+      if (flights.get(card) !== flight || drag?.axis === 'x' && card === cards[index]) return;
+    }
+    flights.delete(card);
+    card.classList.remove('is-leaving');
+    card.style.transform = '';
+  }
+
+  function sync() {
+    cards.forEach((card, i) => {
+      const depth = i - index;
+      card.dataset.depth = depth < 0 ? 'gone' : Math.min(depth, 3);
+      card.setAttribute('aria-hidden', String(depth !== 0));
+      if (depth >= 0) card.classList.remove('is-leaving');
+    });
+    count.textContent = `${index + 1} из ${cards.length}`;
+    back.disabled = index === 0;
+    // Большие фото держим только рядом с верхним: пятьдесят сразу iPhone может не потянуть по памяти и перезагрузит страницу.
+    // Расшифрованные файлы остаются в photoUrls, поэтому вернуться назад — мгновенно.
+    pictures.forEach((img, i) => {
+      const near = i >= index - 1 && i <= index + 3;
+      if (near && !img.getAttribute('src')) loadPhoto(img);
+      if (!near) img.removeAttribute('src');
+    });
+  }
+
+  function showView(i) {
+    index = i;
+    sync();
+    wall.hidden = true;
+    view.hidden = false;
+    hint.textContent = 'Смахни фото, чтобы увидеть следующее';
+    next.focus({ preventScroll: true });
+    // x и rotate — явно: Motion помнит, куда фото улетело при смахивании, и иначе оставил бы его за краем.
+    if (motion) motion.animate(cards[index], { x: 0, rotate: 0, scale: [0.7, 1], opacity: [0.4, 1] }, { type: 'spring', visualDuration: 0.35, bounce: 0.25 });
+    snaps.scrollIntoView({ block: 'nearest' });
+  }
+
+  function showWall({ still = false } = {}) {
+    const from = stage.getBoundingClientRect();
+    view.hidden = true;
+    wall.hidden = false;
+    hint.textContent = 'Нажми на фото, чтобы посмотреть крупно';
+    if (still) return;
+    tiles[0].focus({ preventScroll: true });
+    if (!motion) return;
+    const to = tiles.map((tile) => tile.getBoundingClientRect());
+    tiles.forEach((tile, i) => {
+      const x = from.left + from.width / 2 - to[i].left - to[i].width / 2;
+      const y = from.top + from.height / 2 - to[i].top - to[i].height / 2;
+      motion.animate(tile, { x: [x, 0], y: [y, 0], scale: [1.5, 1], opacity: [0, 1] }, { type: 'spring', visualDuration: 0.55, bounce: 0.28, delay: i * Math.min(0.04, 0.6 / tiles.length) });
+    });
   }
 }
 
@@ -150,11 +319,14 @@ function bodyHtml(entry) {
   }
   if (entry.type === 'photo') {
     return `<figure class="photo">
-      <img alt="${esc(entry.caption) || 'Наше фото'}">
+      <img data-src="${esc(entry.src)}" alt="${esc(entry.caption) || 'Наше фото'}">
       <div class="photo__empty"><i data-lucide="image"></i>Здесь будет фото</div>
       ${entry.caption ? `<figcaption>${esc(entry.caption)}</figcaption>` : ''}
     </figure>
     ${entry.text ? `<div class="note photo__text">${paragraphs(entry.text)}</div>` : ''}`;
+  }
+  if (entry.type === 'photos') {
+    return `<h2 class="sheet__title">${esc(entry.title)}</h2><div class="note">${paragraphs(entry.text)}</div>${entry.photos.length ? snapsHtml(entry.photos) : ''}`;
   }
   if (entry.type === 'coupon') {
     return `<div class="coupon">
@@ -206,6 +378,26 @@ function bodyHtml(entry) {
     <div class="task__head"><i data-lucide="sparkles"></i>Задание</div>
     <h2 class="task__title">${esc(entry.title)}</h2>
     <div class="task__text">${paragraphs(entry.text)}</div>
+  </div>`;
+}
+
+function snapsHtml(photos) {
+  const img = ({ src, caption }, i) => `<img data-src="${esc(src)}" alt="${esc(caption) || `Фото ${i + 1}`}" draggable="false">`;
+  const tile = (photo, i) => `<button class="snap" type="button" data-index="${i}" aria-label="Открыть крупно: ${esc(photo.caption) || `фото ${i + 1}`}">${img({ src: photo.thumb ?? photo.src }, i)}</button>`;
+  return `<div class="snaps">
+    <div class="snaps__view">
+      <div class="snaps__stage">${photos.map((photo, i) => `<figure class="snap" style="z-index:${photos.length - i}">
+        ${img(photo, i)}${photo.caption ? `<figcaption>${esc(photo.caption)}</figcaption>` : ''}
+      </figure>`).join('')}</div>
+      <div class="snaps__bar">
+        <button class="snaps__arrow" type="button" data-snaps-back aria-label="Предыдущее фото"><i data-lucide="arrow-left"></i></button>
+        <span class="snaps__count" aria-live="polite"></span>
+        <button class="snaps__arrow snaps__arrow--next" type="button" data-snaps-next aria-label="Следующее фото"><i data-lucide="arrow-left"></i></button>
+      </div>
+      <button class="snaps__all" type="button" data-snaps-all>Ко всем фото</button>
+    </div>
+    <div class="snaps__wall${photos.length > 36 ? ' snaps__wall--many' : ''}" hidden>${photos.map(tile).join('')}</div>
+    <p class="sheet__hint">Смахни фото, чтобы увидеть следующее</p>
   </div>`;
 }
 
@@ -728,7 +920,7 @@ function debounce(fn, ms) {
 // Тексты из content.js проходят через него один раз, при загрузке. Слова и знаки не меняются, только пробелы.
 function typographAdvent(advent) {
   const fields = ['title', 'text', 'caption', 'terms', 'hint', 'gift', 'place'];
-  for (const item of [...advent.days, advent.finale]) {
+  for (const item of [...advent.days, ...advent.days.flatMap((day) => day.photos ?? []), advent.finale]) {
     for (const field of fields.filter((f) => typeof item[f] === 'string')) item[field] = typograph(item[field]);
   }
 }

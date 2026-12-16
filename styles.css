@@ -435,7 +435,7 @@ body {
 .sheet[data-type="coupon"] { --sheet-tint: var(--lilac); }
 .sheet[data-type="song"] { --sheet-tint: var(--lilac); }
 .sheet[data-type="task"] { --sheet-tint: var(--rose); }
-.sheet[data-type="photo"] { --sheet-tint: var(--lilac); }
+.sheet[data-type="photo"], .sheet[data-type="photos"] { --sheet-tint: var(--lilac); }
 .sheet[data-type="blindbox"] { --sheet-tint: var(--kraft-light); }
 .sheet[open] { animation: sheet-in 0.35s var(--ease-door); }
 .sheet::backdrop {
@@ -658,6 +658,108 @@ body {
 .photo__text { margin-top: 20px; }
 .photo__text p { margin: 0 0 14px; }
 .photo__text p:last-child { margin-bottom: 0; }
+
+/* Стопка фото и коллаж. Нижние фото размыты, чтобы не выдать шутку раньше времени: «проявляются», когда оказываются сверху. */
+.snaps {
+  --snaps-bleed: 20px;
+  margin: 18px calc(-1 * var(--snaps-bleed)) 0;
+  padding: 4px var(--snaps-bleed) 0;
+  overflow-x: clip;
+}
+.snaps [hidden], .snaps__wall[hidden] { display: none; }
+.snap {
+  margin: 0;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: 0 1px 2px var(--shadow), 0 8px 20px -6px var(--shadow);
+}
+.snap img { display: block; border-radius: 3px; }
+.snap.is-missing img { min-width: 80px; min-height: 80px; background: var(--paper-line); }
+.snaps__stage {
+  display: grid;
+  place-items: center;
+  min-height: 240px;
+  padding: 8px 0;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.snaps__stage:active { cursor: grabbing; }
+.snaps__stage .snap {
+  grid-area: 1 / 1;
+  max-width: 94%;
+  transition: rotate 0.35s var(--ease-out), scale 0.35s var(--ease-out);
+}
+.snaps__stage .snap img {
+  max-width: 100%;
+  max-height: min(40dvh, 380px);
+  transition: filter 0.35s var(--ease-out);
+}
+/* Подпись не растягивает карточку шире фото. */
+.snap figcaption {
+  width: 0;
+  min-width: 100%;
+  padding: 10px 4px 4px;
+  text-align: center;
+  font: 500 15px/1.35 var(--font-body);
+}
+.snaps__stage [data-depth="0"] { rotate: -1deg; }
+.snaps__stage [data-depth="1"] { rotate: 3deg; scale: 0.97; }
+.snaps__stage [data-depth="2"] { rotate: -5deg; scale: 0.94; }
+.snaps__stage [data-depth="3"],
+.snaps__stage [data-depth="gone"]:not(.is-leaving) { visibility: hidden; }
+.snaps__stage [data-depth="3"] { scale: 0.94; }
+.snaps__stage :is([data-depth="1"], [data-depth="2"], [data-depth="3"]) img { filter: blur(16px); }
+.snaps__stage :is([data-depth="1"], [data-depth="2"], [data-depth="3"]) figcaption { visibility: hidden; }
+.snaps__stage .snap img { clip-path: inset(0 round 3px); }
+.snaps__bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 10px;
+}
+.snaps__count { min-width: 72px; text-align: center; font-weight: 600; color: var(--paper-muted); }
+.snaps__arrow {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--paper-line);
+  color: var(--paper-ink);
+  cursor: pointer;
+}
+.snaps__arrow:disabled { opacity: 0.4; cursor: default; }
+.snaps__arrow svg { width: 20px; height: 20px; }
+.snaps__arrow--next svg { transform: scaleX(-1); }
+.snaps__all {
+  display: block;
+  min-height: 44px;
+  margin: 4px auto 0;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 600 15px/1 var(--font-body);
+  cursor: pointer;
+}
+.snaps :is(.snaps__arrow, .snaps__all, .snap):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Коллаж — ровная сетка квадратов: фото обрезаны до квадрата, целиком видны, когда открываешь.
+   Колонки CSS не годятся: Safari разрывает плитку между колонками. */
+.snaps__wall { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 8px 0; }
+.snaps__wall .snap { padding: 4px; cursor: pointer; }
+.snaps__wall .snap img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+.snaps__wall .snap:nth-child(3n+1) { rotate: -3deg; }
+.snaps__wall .snap:nth-child(3n+2) { rotate: 2.5deg; }
+.snaps__wall .snap:nth-child(3n) { rotate: -1.5deg; }
+/* Много фото — четыре колонки, иначе коллаж растягивается на несколько экранов. */
+.snaps__wall--many { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.snaps__wall--many .snap { padding: 3px; }
 
 /* Купон и задание — мягкая карточка: светлый градиент, плашка с типом, заголовок внутри.
    У купона на фоне бледный номер дня, у задания карточка чуть розовее. */

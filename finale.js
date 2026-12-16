@@ -217,9 +217,7 @@ function showAlbum(overlay) {
         ${bodyHtml(entry)}
       </article>`).join('')}
     </section>`;
-  for (const img of album.querySelectorAll('img')) {
-    img.addEventListener('error', () => img.closest('.photo').classList.add('is-missing'));
-  }
+  mountPhotos(album, { wall: true });
   window.lucide?.createIcons();
   main.hidden = true;
   album.hidden = false;
