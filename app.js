@@ -137,16 +137,16 @@ async function loadPhoto(img) {
   }
 }
 
-// Загружает фото и оживляет стопки внутри root: в окошке и в финальном альбоме (там сразу коллаж).
-function mountPhotos(root, { wall = false } = {}) {
+// Загружает фото и оживляет коллажи внутри root: в окошке и в финальном альбоме.
+function mountPhotos(root) {
   for (const img of root.querySelectorAll('img[data-src]')) {
     img.addEventListener('error', () => img.closest('.photo, .snap').classList.add('is-missing'));
   }
   loadInOrder([...root.querySelectorAll('.photo img')]);
-  for (const snaps of root.querySelectorAll('.snaps')) enableSnaps(snaps, wall);
+  for (const snaps of root.querySelectorAll('.snaps')) enableSnaps(snaps);
 }
 
-// По четыре за раз и по порядку: на медленном интернете первые фото приходят сразу, а не вместе со всеми пятьюдесятью.
+// По четыре за раз и по порядку: на медленном интернете первые фото приходят сразу, а не все сто вместе.
 function loadInOrder(imgs) {
   const queue = [...imgs];
   for (let i = 0; i < 4; i++) {
@@ -156,14 +156,15 @@ function loadInOrder(imgs) {
   }
 }
 
-// Стопка фото: верхнее смахивается в любую сторону (или нажатием), после последнего все разлетаются в коллаж.
-// Нажатие на фото в коллаже снова открывает стопку на нём.
+// Коллаж фото: сначала квадраты вразнобой, по кнопке они слетаются в сердце и обратно.
+// Нажатие на квадрат открывает фото крупно: стопка, верхнее смахивается в любую сторону (или нажатием).
 // Поворот в покое — свойство rotate в CSS, а transform целиком у перетаскивания и полёта: друг другу не мешают.
-function enableSnaps(snaps, startWithWall) {
+function enableSnaps(snaps) {
+  const board = snaps.querySelector('.snaps__board');
+  const wall = snaps.querySelector('.snaps__wall');
+  const heartButton = snaps.querySelector('[data-snaps-heart]');
   const view = snaps.querySelector('.snaps__view');
   const stage = snaps.querySelector('.snaps__stage');
-  const wall = snaps.querySelector('.snaps__wall');
-  const hint = snaps.querySelector('.sheet__hint');
   const count = snaps.querySelector('.snaps__count');
   const back = snaps.querySelector('[data-snaps-back]');
   const next = snaps.querySelector('[data-snaps-next]');
@@ -207,13 +208,15 @@ function enableSnaps(snaps, startWithWall) {
   });
   next.addEventListener('click', () => go(1));
   back.addEventListener('click', () => go(-1));
-  all.addEventListener('click', showWall);
-  for (const tile of tiles) tile.addEventListener('click', () => showView(Number(tile.dataset.index)));
+  all.addEventListener('click', showBoard);
+  wall.addEventListener('click', (event) => {
+    const tile = event.target.closest('.snap');
+    if (tile) showView(Number(tile.dataset.index));
+  });
+  heartButton.addEventListener('click', () => arrange(!wall.classList.contains('is-heart')));
 
   sync();
-  // Маленькие копии для коллажа — сразу за первыми фото стопки, пока Мари листает.
   loadInOrder(tiles.map((tile) => tile.querySelector('img')));
-  if (startWithWall) showWall({ still: true });
 
   function endDrag(event, released) {
     if (event.pointerId !== drag?.id) return;
@@ -229,7 +232,7 @@ function enableSnaps(snaps, startWithWall) {
     if (step < 0 && index === 0) return;
     if (step > 0 && index === cards.length - 1) {
       cards[index].style.transform = '';
-      return showWall();
+      return showBoard();
     }
     const card = cards[step > 0 ? index : index - 1];
     const side = fromX ? Math.sign(fromX) : -1;
@@ -267,10 +270,10 @@ function enableSnaps(snaps, startWithWall) {
     });
     count.textContent = `${index + 1} из ${cards.length}`;
     back.disabled = index === 0;
-    // Большие фото держим только рядом с верхним: пятьдесят сразу iPhone может не потянуть по памяти и перезагрузит страницу.
+    // Большие фото — только пока открыт просмотр и только рядом с верхним: сто сразу iPhone может не потянуть по памяти.
     // Расшифрованные файлы остаются в photoUrls, поэтому вернуться назад — мгновенно.
     pictures.forEach((img, i) => {
-      const near = i >= index - 1 && i <= index + 3;
+      const near = !view.hidden && i >= index - 1 && i <= index + 3;
       if (near && !img.getAttribute('src')) loadPhoto(img);
       if (!near) img.removeAttribute('src');
     });
@@ -278,30 +281,106 @@ function enableSnaps(snaps, startWithWall) {
 
   function showView(i) {
     index = i;
-    sync();
-    wall.hidden = true;
+    board.hidden = true;
     view.hidden = false;
-    hint.textContent = 'Смахни фото, чтобы увидеть следующее';
+    sync();
     next.focus({ preventScroll: true });
     // x и rotate — явно: Motion помнит, куда фото улетело при смахивании, и иначе оставил бы его за краем.
     if (motion) motion.animate(cards[index], { x: 0, rotate: 0, scale: [0.7, 1], opacity: [0.4, 1] }, { type: 'spring', visualDuration: 0.35, bounce: 0.25 });
     snaps.scrollIntoView({ block: 'nearest' });
   }
 
-  function showWall({ still = false } = {}) {
-    const from = stage.getBoundingClientRect();
+  // Назад к квадратам или к сердцу — к тому фото, на котором остановилась.
+  function showBoard() {
     view.hidden = true;
-    wall.hidden = false;
-    hint.textContent = 'Нажми на фото, чтобы посмотреть крупно';
-    if (still) return;
-    tiles[0].focus({ preventScroll: true });
+    board.hidden = false;
+    sync();
+    const tile = tiles[index];
+    tile.scrollIntoView({ block: 'center' });
+    tile.focus({ preventScroll: true });
+    if (motion) motion.animate(tile, { scale: [1.6, 1] }, { type: 'spring', visualDuration: 0.4, bounce: 0.35 });
+  }
+
+  // Квадраты ↔ сердце. FLIP: запоминаем, где плитки были, переставляем и плавно ведём из старых мест в новые.
+  // Координаты — от угла коллажа, а не экрана: при перестановке окно само прокручивается, и экранные бы съехали.
+  function arrange(heart) {
+    const before = new Map(tiles.map((tile) => [tile, place(tile)]));
+    for (const copy of wall.querySelectorAll('.snap--copy')) copy.remove();
+    wall.classList.toggle('is-heart', heart);
+    heartButton.querySelector('span').textContent = heart ? 'Разложить обратно' : 'Собрать в сердце';
+    if (heart) layHeart();
+    else {
+      wall.style.aspectRatio = '';
+      wall.style.maxWidth = '';
+      for (const tile of tiles) tile.removeAttribute('style');
+    }
+    wall.scrollIntoView({ block: heart ? 'center' : 'start', behavior: motion ? 'smooth' : 'auto' });
     if (!motion) return;
-    const to = tiles.map((tile) => tile.getBoundingClientRect());
-    tiles.forEach((tile, i) => {
-      const x = from.left + from.width / 2 - to[i].left - to[i].width / 2;
-      const y = from.top + from.height / 2 - to[i].top - to[i].height / 2;
-      motion.animate(tile, { x: [x, 0], y: [y, 0], scale: [1.5, 1], opacity: [0, 1] }, { type: 'spring', visualDuration: 0.55, bounce: 0.28, delay: i * Math.min(0.04, 0.6 / tiles.length) });
+    const placed = [...wall.children];
+    placed.forEach((tile, i) => {
+      const from = before.get(tile);
+      const options = { type: 'spring', visualDuration: 0.75, bounce: 0.2, delay: i * (0.6 / placed.length) };
+      if (!from) return void motion.animate(tile, { opacity: [0, 1], scale: [0.3, 1] }, { ...options, delay: 0.6 });
+      const to = place(tile);
+      motion.animate(tile, { x: [from.x - to.x, 0], y: [from.y - to.y, 0], scale: [from.size / to.size, 1] }, options);
     });
+  }
+
+  function place(tile) {
+    const origin = wall.getBoundingClientRect();
+    const box = tile.getBoundingClientRect();
+    return { x: box.left + box.width / 2 - origin.left, y: box.top + box.height / 2 - origin.top, size: box.width };
+  }
+
+  // Клетки сердца в процентах от коллажа. Лишние клетки (если сердце больше, чем фото) — повторы первых фото, чтобы без дырок.
+  function layHeart() {
+    const { cols, rows, cells } = heartCells(tiles.length);
+    wall.style.aspectRatio = `${cols} / ${rows}`;
+    // На широком экране сердце по ширине окна не влезло бы по высоте — ограничиваем ширину высотой экрана.
+    wall.style.maxWidth = `calc(80dvh * ${cols / rows})`;
+    cells.forEach(({ col, row }, i) => {
+      const tile = i < tiles.length ? tiles[i] : wall.appendChild(copyOf(tiles[i % tiles.length]));
+      Object.assign(tile.style, { left: `${(col / cols) * 100}%`, top: `${(row / rows) * 100}%`, width: `${100 / cols}%`, height: `${100 / rows}%` });
+    });
+  }
+
+  function copyOf(tile) {
+    const copy = tile.cloneNode(true);
+    copy.classList.add('snap--copy');
+    copy.tabIndex = -1;
+    copy.setAttribute('aria-hidden', 'true');
+    const img = copy.querySelector('img');
+    if (!img.getAttribute('src')) loadPhoto(img);
+    return copy;
+  }
+}
+
+// Сердце из квадратов: классическое — квадрат на углу и два круга на его верхних сторонах.
+// Клетка входит в сердце, если оно закрывает хотя бы половину её площади (16 точек на клетку): так края — ровная лесенка, без торчащих хвостиков.
+// Сетка — самая мелкая, в которую помещаются все фото.
+function heartCells(count) {
+  const inside = (x, y) => Math.abs(x) + Math.abs(y) <= 1 || Math.hypot(Math.abs(x) - 0.5, y - 0.5) <= Math.SQRT1_2;
+  const edge = 0.5 + Math.SQRT1_2;
+  for (let cols = 4; ; cols++) {
+    const size = (2 * edge) / cols;
+    const cells = [];
+    for (let row = 0; row < Math.ceil((1 + edge) / size); row++) {
+      for (let col = 0; col < cols; col++) {
+        let covered = 0;
+        for (let i = 0; i < 16; i++) {
+          if (inside(-edge + (col + ((i % 4) + 0.5) / 4) * size, edge - (row + (Math.floor(i / 4) + 0.5) / 4) * size)) covered++;
+        }
+        if (covered >= 8) cells.push({ col, row });
+      }
+    }
+    if (cells.length < count) continue;
+    const top = Math.min(...cells.map((cell) => cell.row));
+    const left = Math.min(...cells.map((cell) => cell.col));
+    return {
+      cols: Math.max(...cells.map((cell) => cell.col)) - left + 1,
+      rows: Math.max(...cells.map((cell) => cell.row)) - top + 1,
+      cells: cells.map(({ col, row }) => ({ col: col - left, row: row - top })),
+    };
   }
 }
 
@@ -385,7 +464,12 @@ function snapsHtml(photos) {
   const img = ({ src, caption }, i) => `<img data-src="${esc(src)}" alt="${esc(caption) || `Фото ${i + 1}`}" draggable="false">`;
   const tile = (photo, i) => `<button class="snap" type="button" data-index="${i}" aria-label="Открыть крупно: ${esc(photo.caption) || `фото ${i + 1}`}">${img({ src: photo.thumb ?? photo.src }, i)}</button>`;
   return `<div class="snaps">
-    <div class="snaps__view">
+    <div class="snaps__board">
+      <div class="snaps__wall${photos.length > 36 ? ' snaps__wall--many' : ''}">${photos.map(tile).join('')}</div>
+      <button class="button" type="button" data-snaps-heart><i data-lucide="heart"></i><span>Собрать в сердце</span></button>
+      <p class="sheet__hint">Нажми на фото, чтобы посмотреть крупно</p>
+    </div>
+    <div class="snaps__view" hidden>
       <div class="snaps__stage">${photos.map((photo, i) => `<figure class="snap" style="z-index:${photos.length - i}">
         ${img(photo, i)}${photo.caption ? `<figcaption>${esc(photo.caption)}</figcaption>` : ''}
       </figure>`).join('')}</div>
@@ -395,9 +479,8 @@ function snapsHtml(photos) {
         <button class="snaps__arrow snaps__arrow--next" type="button" data-snaps-next aria-label="Следующее фото"><i data-lucide="arrow-left"></i></button>
       </div>
       <button class="snaps__all" type="button" data-snaps-all>Ко всем фото</button>
+      <p class="sheet__hint">Смахни фото, чтобы увидеть следующее</p>
     </div>
-    <div class="snaps__wall${photos.length > 36 ? ' snaps__wall--many' : ''}" hidden>${photos.map(tile).join('')}</div>
-    <p class="sheet__hint">Смахни фото, чтобы увидеть следующее</p>
   </div>`;
 }
 

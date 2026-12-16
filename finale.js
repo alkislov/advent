@@ -217,7 +217,7 @@ function showAlbum(overlay) {
         ${bodyHtml(entry)}
       </article>`).join('')}
     </section>`;
-  mountPhotos(album, { wall: true });
+  mountPhotos(album);
   window.lucide?.createIcons();
   main.hidden = true;
   album.hidden = false;

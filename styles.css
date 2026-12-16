@@ -666,7 +666,7 @@ body {
   padding: 4px var(--snaps-bleed) 0;
   overflow-x: clip;
 }
-.snaps [hidden], .snaps__wall[hidden] { display: none; }
+.snaps [hidden] { display: none; }
 .snap {
   margin: 0;
   padding: 8px;
@@ -760,6 +760,21 @@ body {
 /* Много фото — четыре колонки, иначе коллаж растягивается на несколько экранов. */
 .snaps__wall--many { grid-template-columns: repeat(4, 1fr); gap: 5px; }
 .snaps__wall--many .snap { padding: 3px; }
+.snaps__wall .snap { transition: rotate 0.5s var(--ease-out); }
+/* Сердце: плитки вплотную и без наклона, места задаёт app.js (heartCells) в процентах. */
+.snaps__wall.is-heart { display: block; position: relative; margin-inline: auto; padding: 0; }
+.snaps__wall.is-heart .snap { position: absolute; padding: 1px; border-radius: 2px; rotate: 0deg; box-shadow: none; }
+.snaps__wall.is-heart .snap img { height: 100%; border-radius: 1px; }
+
+/* Компьютер: окно с фото почти во весь экран, плитки и фото крупно. */
+@media (min-width: 640px) {
+  .sheet[data-type="photos"] { width: min(1180px, calc(100% - 48px)); padding: 32px 40px; }
+  .sheet[data-type="photos"] .sheet__body > :is(.sheet__title, .note) { max-width: 640px; }
+  .snaps__wall, .snaps__wall--many { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+  .snaps__wall .snap, .snaps__wall--many .snap { padding: 6px; }
+  .snaps__stage .snap img { max-height: 72dvh; }
+  .snaps .button { display: flex; width: fit-content; margin-inline: auto; padding: 0 32px; }
+}
 
 /* Купон и задание — мягкая карточка: светлый градиент, плашка с типом, заголовок внутри.
    У купона на фоне бледный номер дня, у задания карточка чуть розовее. */
