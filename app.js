@@ -111,9 +111,10 @@ function openSheet(day) {
   sheet.dataset.type = entry.type;
   sheet.querySelector('.sheet__kicker').textContent = `${day} декабря`;
   const body = sheet.querySelector('.sheet__body');
-  body.innerHTML = (preview && entry.todo ? `<p class="todo">Дописать: ${esc(entry.todo)}</p>` : '') + bodyHtml(entry) + (entry.gift ? giftHtml(entry.gift) : '');
+  body.innerHTML = (preview && entry.todo ? `<p class="todo">Дописать: ${esc(entry.todo)}</p>` : '') + bodyHtml(entry) + (entry.gift && !entry.letter ? giftHtml(entry.gift) : '');
   mountPhotos(body);
   body.querySelector('[data-unbox]')?.addEventListener('click', unbox);
+  body.querySelector('[data-letter]')?.addEventListener('click', openLetter);
   window.lucide?.createIcons();
   sheet.showModal();
   const gift = body.querySelector('.gift');
@@ -393,6 +394,24 @@ function giftHtml(gift) {
 }
 
 function bodyHtml(entry) {
+  if (entry.type === 'note' && entry.letter) {
+    return `<div class="letter">
+      <button class="letter__envelope" type="button" data-letter aria-label="Открыть конверт">
+        <span class="letter__back"></span>
+        <span class="letter__front"></span>
+        <span class="letter__flap"></span>
+        <span class="letter__seal"><i data-lucide="heart"></i></span>
+        <span class="letter__to">для Мари</span>
+      </button>
+      <p class="sheet__hint letter__hint">Нажми, чтобы открыть</p>
+      <article class="letter__paper" hidden>
+        <span class="letter__hearts" aria-hidden="true"><i data-lucide="heart"></i><i data-lucide="heart"></i><i data-lucide="heart"></i></span>
+        <h2 class="letter__title">${esc(entry.title)}</h2>
+        <div class="letter__text">${paragraphs(entry.text)}</div>
+        ${entry.gift ? `<div class="letter__ps"><span class="letter__ps-icon" aria-hidden="true">🌸</span><p><span class="letter__ps-mark">P.S.</span> ${esc(entry.gift)}</p></div>` : ''}
+      </article>
+    </div>`;
+  }
   if (entry.type === 'note') {
     return `<h2 class="sheet__title">${esc(entry.title)}</h2><div class="note">${paragraphs(entry.text)}</div>`;
   }
@@ -512,6 +531,35 @@ async function unbox(event) {
   stamp.style.opacity = '0';
   await animate(reveal.querySelector('.card'), { opacity: [0, 1], y: [60, 0], rotate: [3, -1] }, { type: 'spring', visualDuration: 0.5, bounce: 0.3 });
   animate(stamp, { opacity: [0, 0.85], scale: [2.2, 1] }, { type: 'spring', visualDuration: 0.25, bounce: 0.35 });
+}
+
+async function openLetter(event) {
+  const button = event.currentTarget;
+  if (button.disabled) return;
+  button.disabled = true;
+  const letter = button.closest('.letter');
+  const paper = letter.querySelector('.letter__paper');
+  const ps = paper.querySelector('.letter__ps');
+  const show = () => {
+    button.hidden = true;
+    letter.querySelector('.letter__hint').hidden = true;
+    paper.hidden = false;
+  };
+  if (reducedMotion || !window.Motion) return show();
+  const { animate } = window.Motion;
+  button.style.animation = 'none';
+  animate(letter.querySelector('.letter__hint'), { opacity: 0 }, { duration: 0.15 });
+  await animate(button.querySelector('.letter__seal'), { scale: [1, 1.15, 0], opacity: [1, 1, 0] }, { duration: 0.35, ease: 'easeIn' });
+  await animate(button.querySelector('.letter__flap'), { rotateX: 180 }, { type: 'spring', visualDuration: 0.45, bounce: 0.2 });
+  burst(button);
+  await animate(button, { y: 40, opacity: 0, scale: 0.92 }, { duration: 0.3, ease: 'easeIn' });
+  show();
+  await animate(paper, { opacity: [0, 1], y: [80, 0], rotate: [-2, 0] }, { type: 'spring', visualDuration: 0.55, bounce: 0.25 });
+  animate(paper.querySelectorAll('.letter__text p'), { opacity: [0, 1], y: [8, 0] }, { delay: window.Motion.stagger(0.12), duration: 0.4, ease: 'easeOut' });
+  if (ps) {
+    animate(ps, { opacity: [0, 1], y: [14, 0], scale: [0.94, 1] }, { type: 'spring', visualDuration: 0.5, bounce: 0.35, delay: 1 });
+    animate(ps.querySelector('.letter__ps-icon'), { rotate: [0, -14, 10, -6, 0] }, { duration: 0.7, ease: 'easeInOut', delay: 1.4 });
+  }
 }
 
 // Газетные вырезки: каждая буква на своём клочке бумаги.
