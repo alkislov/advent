@@ -41,11 +41,12 @@ const built = window.ADVENT.built === true;
 const preview = !built && params.has('preview');
 const today = readToday();
 const storeKey = `advent-${year}-opened`;
+const unboxedKey = `advent-${year}-unboxed`;
+for (const entry of window.ADVENT.days) if (entry.reopen && !preview) reopenOnce(entry);
 const opened = loadOpened();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const finaleParam = params.has('finale');
 const finaleKey = `advent-${year}-finale`;
-const unboxedKey = `advent-${year}-unboxed`;
 let finalePending = false;
 
 const grid = document.querySelector('.calendar');
@@ -988,6 +989,19 @@ function isUnlocked(day) {
 
 function isToday(day) {
   return today.getTime() === new Date(year, 11, day).getTime();
+}
+
+// Поле reopen у дня: окошко один раз снова становится закрытым на каждом устройстве. Новое значение — ещё один раз.
+function reopenOnce({ day, type, reopen }) {
+  const doneKey = `advent-${year}-reopen-${day}`;
+  try {
+    if (localStorage.getItem(doneKey) === reopen) return;
+    localStorage.setItem(storeKey, JSON.stringify([...loadOpened()].filter((d) => d !== day)));
+    if (type === 'blindbox') localStorage.removeItem(unboxedKey);
+    localStorage.setItem(doneKey, reopen);
+  } catch {
+    // Память недоступна — открытые окошки и так не запоминаются.
+  }
 }
 
 function loadOpened() {
