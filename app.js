@@ -67,6 +67,8 @@ setTimeout(() => grid.classList.add('is-ready'), ORDER.length * 30 + 1000);
 // startFinale живёт в finale.js, он загружается после этого файла.
 document.querySelector('[data-surprise]').addEventListener('click', () => startFinale());
 sheet.addEventListener('close', () => {
+  // Трейлер иначе продолжит звучать за закрытым окошком.
+  sheet.querySelector('.task ~ .player')?.remove();
   if (!finalePending) return;
   finalePending = false;
   startFinale();
@@ -473,11 +475,14 @@ function bodyHtml(entry) {
       </div>
     </div>`;
   }
+  const trailer = embedPlayer(entry.trailer);
   return `<div class="task">
     <div class="task__head"><i data-lucide="sparkles"></i>Задание</div>
     <h2 class="task__title">${esc(entry.title)}</h2>
     <div class="task__text">${paragraphs(entry.text)}</div>
-  </div>`;
+  </div>
+  ${trailer ? `<iframe class="player player--${trailer.kind}" src="${trailer.src}" title="Трейлер: ${esc(entry.title)}" loading="lazy" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>` : ''}
+  ${entry.film ? `<a class="button" href="${esc(entry.film)}" target="_blank" rel="noopener"><i data-lucide="play"></i>${esc(entry.place || 'Смотреть фильм')}</a>` : ''}`;
 }
 
 function snapsHtml(photos) {
