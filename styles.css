@@ -626,6 +626,111 @@ body {
 .letter__ps p { margin: 0; font: 500 16px/1.3 var(--font-body); color: var(--paper-ink); }
 .letter__ps-mark { font: italic 400 19px/1 var(--font-cut-serif); color: var(--accent); }
 
+/* Холодильник: купон с полем fridge. Высоту задаёт содержимое, дверца лежит поверх и открывается влево. */
+.fridge { position: relative; margin: 6px 6px 0 14px; perspective: 2600px; }
+.fridge__inside {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 26px 14px 14px;
+  border: 6px solid var(--lilac);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--lilac) 22%, var(--card));
+  box-shadow: 0 16px 30px -18px var(--shadow);
+}
+.fridge__light {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  background:
+    linear-gradient(var(--card), var(--card)) 50% 9px / 72px 6px no-repeat,
+    radial-gradient(ellipse 95% 75% at 50% 0%, color-mix(in srgb, var(--gold) 42%, var(--card)), transparent 100%);
+}
+.fridge__paper {
+  position: relative;
+  padding: 18px 18px 16px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(84, 42, 96, 0.12), 0 10px 20px -12px var(--shadow);
+  outline: none;
+}
+.fridge__paper .coupon__title { margin-top: 0; }
+.fridge__shelf {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  height: 50px;
+  margin: 0 -14px;
+  border-bottom: 5px solid color-mix(in srgb, var(--lilac) 65%, var(--card));
+}
+.fridge__egg {
+  width: 26px;
+  height: 34px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: radial-gradient(circle at 35% 30%, var(--card), var(--peach) 75%);
+  transform-origin: 50% 100%;
+}
+.fridge__drawers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fridge__drawers i {
+  height: 44px;
+  border: 1.5px solid color-mix(in srgb, var(--lilac) 75%, var(--card));
+  border-radius: 8px 8px 12px 12px;
+  background: linear-gradient(var(--lilac), var(--lilac)) 50% 9px / 34px 4px no-repeat, var(--glass);
+}
+.fridge__open {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: none;
+  cursor: pointer;
+}
+.fridge__open:disabled { display: none; }
+.fridge__open:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.fridge__door {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+}
+.fridge__front, .fridge__back { position: absolute; inset: 0; border-radius: 24px; }
+.fridge__front {
+  color: var(--paper-ink);
+  /* Щель между морозилкой и холодильником — на 28% высоты. */
+  background:
+    linear-gradient(transparent 28%, color-mix(in srgb, var(--plum) 55%, transparent) 28% calc(28% + 3px), transparent calc(28% + 3px)),
+    linear-gradient(100deg, color-mix(in srgb, var(--lilac) 70%, var(--card)), var(--lilac) 60%, color-mix(in srgb, var(--lilac) 85%, var(--plum)));
+  box-shadow: var(--tile-shadow);
+}
+/* Изнанка проявляется, когда дверца уже почти ребром: так не нужны 3D-слои и backface-visibility. */
+.fridge__back { opacity: 0; background: color-mix(in srgb, var(--lilac) 45%, var(--card)); box-shadow: inset 0 0 0 6px var(--lilac); }
+.fridge__handle {
+  position: absolute;
+  top: 34%;
+  right: 18px;
+  width: 9px;
+  height: 26%;
+  border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--card), color-mix(in srgb, var(--lilac) 40%, var(--card)));
+  box-shadow: 0 3px 6px var(--shadow);
+}
+.fridge__handle--top { top: 11%; height: 13%; }
+.fridge__note {
+  position: absolute;
+  top: 40%;
+  left: 15%;
+  padding: 24px 20px 18px;
+  border-radius: 3px;
+  background: var(--paper);
+  box-shadow: 0 8px 16px -6px var(--shadow);
+  font: 600 19px/1.3 var(--font-display);
+  text-align: left;
+  white-space: pre-line;
+  rotate: -4deg;
+}
+.fridge__note svg { position: absolute; top: -11px; left: 50%; width: 24px; height: 24px; margin-left: -12px; color: var(--accent); fill: currentColor; }
+
 /* Газетные вырезки: каждая буква — отдельный клочок бумаги своим шрифтом. */
 .collage { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px; margin: 0; line-height: 1; }
 .collage span {

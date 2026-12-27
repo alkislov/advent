@@ -118,6 +118,7 @@ function openSheet(day) {
   mountPhotos(body);
   body.querySelector('[data-unbox]')?.addEventListener('click', unbox);
   body.querySelector('[data-letter]')?.addEventListener('click', openLetter);
+  body.querySelector('[data-fridge]')?.addEventListener('click', openFridge);
   window.lucide?.createIcons();
   sheet.showModal();
   const gift = body.querySelector('.gift');
@@ -429,6 +430,30 @@ function bodyHtml(entry) {
   if (entry.type === 'photos') {
     return `<h2 class="sheet__title">${esc(entry.title)}</h2><div class="note">${paragraphs(entry.text)}</div>${entry.photos.length ? snapsHtml(entry.photos) : ''}`;
   }
+  if (entry.type === 'coupon' && entry.fridge) {
+    return `<div class="fridge">
+      <div class="fridge__inside" inert>
+        <span class="fridge__light" aria-hidden="true"></span>
+        <article class="fridge__paper" tabindex="-1">
+          <h2 class="coupon__title">${esc(entry.title)}</h2>
+          <p class="coupon__text">${esc(entry.text)}</p>
+          ${entry.terms ? `<p class="coupon__terms"><i data-lucide="heart"></i>${esc(entry.terms)}</p>` : ''}
+        </article>
+        <span class="fridge__shelf" aria-hidden="true"><span class="fridge__egg"></span></span>
+        <span class="fridge__drawers" aria-hidden="true"><i></i><i></i></span>
+      </div>
+      <div class="fridge__door" aria-hidden="true">
+        <span class="fridge__front">
+          <span class="fridge__handle fridge__handle--top"></span>
+          <span class="fridge__handle"></span>
+          <span class="fridge__note"><i data-lucide="heart"></i>${esc(entry.fridge)}</span>
+        </span>
+        <span class="fridge__back"></span>
+      </div>
+      <button class="fridge__open" type="button" data-fridge aria-label="Открыть холодильник"></button>
+    </div>
+    <p class="sheet__hint fridge__hint">Нажми, чтобы открыть</p>`;
+  }
   if (entry.type === 'coupon') {
     return `<div class="coupon">
       <span class="coupon__num" aria-hidden="true">${String(entry.day).padStart(2, '0')}</span>
@@ -537,6 +562,31 @@ async function unbox(event) {
   stamp.style.opacity = '0';
   await animate(reveal.querySelector('.card'), { opacity: [0, 1], y: [60, 0], rotate: [3, -1] }, { type: 'spring', visualDuration: 0.5, bounce: 0.3 });
   animate(stamp, { opacity: [0, 0.85], scale: [2.2, 1] }, { type: 'spring', visualDuration: 0.25, bounce: 0.35 });
+}
+
+// Дверца остаётся открытой ребром слева, внутри загорается свет и покачивается последнее яйцо.
+async function openFridge(event) {
+  const button = event.currentTarget;
+  if (button.disabled) return;
+  button.disabled = true;
+  const fridge = button.closest('.fridge');
+  const door = fridge.querySelector('.fridge__door');
+  const inside = fridge.querySelector('.fridge__inside');
+  const hint = fridge.parentElement.querySelector('.fridge__hint');
+  inside.inert = false;
+  hint.style.visibility = 'hidden';
+  if (reducedMotion || !window.Motion) {
+    door.style.transform = 'rotateY(-90deg)';
+    door.querySelector('.fridge__back').style.opacity = 1;
+    return inside.querySelector('.fridge__paper').focus({ preventScroll: true });
+  }
+  const { animate } = window.Motion;
+  animate(fridge.querySelector('.fridge__light'), { opacity: [0, 1, 0.25, 1] }, { duration: 0.45, delay: 0.15 });
+  animate(inside.querySelector('.fridge__paper'), { y: [14, 0], rotate: [-1.5, 0] }, { type: 'spring', visualDuration: 0.5, bounce: 0.3, delay: 0.3 });
+  animate(inside.querySelector('.fridge__egg'), { rotate: [0, -16, 12, -7, 3, 0] }, { duration: 1.1, ease: 'easeInOut', delay: 0.5 });
+  animate(door.querySelector('.fridge__back'), { opacity: 1 }, { duration: 0.08, delay: 0.55 });
+  await animate(door, { rotateY: [0, -90] }, { type: 'spring', visualDuration: 0.7, bounce: 0.12 });
+  inside.querySelector('.fridge__paper').focus({ preventScroll: true });
 }
 
 async function openLetter(event) {

@@ -214,7 +214,7 @@ function showAlbum(overlay) {
       <h3 class="album__heading">Все 31 день</h3>
       ${days.map((entry) => `<article class="album__day">
         <p class="sheet__kicker">${entry.day} декабря</p>
-        ${bodyHtml(entry)}
+        ${bodyHtml({ ...entry, fridge: undefined })}
       </article>`).join('')}
     </section>`;
   mountPhotos(album);
