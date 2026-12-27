@@ -589,6 +589,7 @@ body {
 }
 .letter__text { font: 400 18px/1.6 var(--font-body); color: var(--paper-ink); }
 .letter__text p { margin: 0 auto 16px; max-width: 34ch; }
+.album__day .letter__text p { margin-inline: auto; }
 .letter__text p:first-child { color: var(--paper-muted); }
 .letter__text p:last-child {
   margin: 26px auto 0;

@@ -217,6 +217,12 @@ function showAlbum(overlay) {
         ${bodyHtml({ ...entry, fridge: undefined })}
       </article>`).join('')}
     </section>`;
+  // В альбоме письмо сразу раскрыто: конверт открывается только в самом окошке.
+  for (const letter of album.querySelectorAll('.letter')) {
+    letter.querySelector('.letter__envelope').hidden = true;
+    letter.querySelector('.letter__hint').hidden = true;
+    letter.querySelector('.letter__paper').hidden = false;
+  }
   mountPhotos(album);
   window.lucide?.createIcons();
   main.hidden = true;
