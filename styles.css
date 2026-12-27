@@ -966,6 +966,7 @@ body {
   color: var(--accent);
 }
 .coupon__terms svg { flex: none; width: 16px; height: 16px; }
+.coupon__text { white-space: pre-line; }
 .task { background: linear-gradient(160deg, #fff 0%, color-mix(in srgb, var(--rose) 22%, #fff) 100%); }
 .task__text { font-size: 17px; line-height: 1.55; }
 
