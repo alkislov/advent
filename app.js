@@ -119,6 +119,7 @@ function openSheet(day) {
   body.querySelector('[data-unbox]')?.addEventListener('click', unbox);
   body.querySelector('[data-letter]')?.addEventListener('click', openLetter);
   body.querySelector('[data-fridge]')?.addEventListener('click', openFridge);
+  body.querySelector('[data-ride]')?.addEventListener('click', takeRide);
   window.lucide?.createIcons();
   sheet.showModal();
   const gift = body.querySelector('.gift');
@@ -454,6 +455,28 @@ function bodyHtml(entry) {
     </div>
     <p class="sheet__hint fridge__hint">Нажми, чтобы открыть</p>`;
   }
+  if (entry.type === 'coupon' && entry.wheel) {
+    return `<div class="ride">
+      <button class="ride__scene" type="button" data-ride aria-label="Прокатиться на колесе обозрения">
+        <span class="ride__dusk"></span>
+        <span class="ride__stars">${[[8, 10], [19, 24], [30, 7], [68, 8], [80, 20], [92, 9], [90, 38], [6, 42], [44, 4], [56, 13], [13, 57], [95, 58]].map(([x, y], i) => `<i style="left:${x}%;top:${y}%;--i:${i}"></i>`).join('')}</span>
+        <span class="ride__sun"></span>
+        <span class="ride__sea"></span>
+        <span class="ride__legs"></span>
+        <span class="ride__wheel">
+          ${Array.from({ length: 5 }, (_, i) => `<i class="ride__spoke" style="rotate:${i * 36}deg"></i>`).join('')}
+          ${Array.from({ length: 30 }, (_, i) => `<i class="ride__bulb" style="rotate:${i * 12}deg;--i:${i}"></i>`).join('')}
+          ${Array.from({ length: 10 }, (_, i) => {
+            const angle = (i * Math.PI) / 5;
+            return `<span class="ride__cabin" style="left:${(50 - 50 * Math.sin(angle)).toFixed(2)}%;top:${(50 + 50 * Math.cos(angle)).toFixed(2)}%">${i ? '' : '<i data-lucide="heart"></i>'}</span>`;
+          }).join('')}
+        </span>
+        <span class="ride__note">Тут целуемся))</span>
+      </button>
+      <p class="sheet__hint ride__hint">Нажми, чтобы прокатиться</p>
+      <div class="ride__coupon" tabindex="-1" hidden>${bodyHtml({ ...entry, wheel: undefined, today: true })}</div>
+    </div>`;
+  }
   if (entry.type === 'coupon') {
     return `<div class="coupon">
       <span class="coupon__num" aria-hidden="true">${String(entry.day).padStart(2, '0')}</span>
@@ -463,7 +486,7 @@ function bodyHtml(entry) {
       ${entry.terms ? `<p class="coupon__terms"><i data-lucide="heart"></i>${esc(entry.terms)}</p>` : ''}
     </div>
     ${entry.map ? `<a class="button" href="${esc(entry.map)}" target="_blank" rel="noopener"><i data-lucide="map-pin"></i>${esc(entry.place || 'Открыть на карте')}</a>` : ''}
-    <p class="sheet__hint">Сделай скриншот и предъяви, когда захочешь.</p>`;
+    ${entry.today ? '' : '<p class="sheet__hint">Сделай скриншот и предъяви, когда захочешь.</p>'}`;
   }
   if (entry.type === 'song') {
     const link = entry.link || `https://music.yandex.ru/search?text=${encodeURIComponent(`${entry.title} ${entry.artist}`)}`;
@@ -587,6 +610,73 @@ async function openFridge(event) {
   animate(door.querySelector('.fridge__back'), { opacity: 1 }, { duration: 0.08, delay: 0.55 });
   await animate(door, { rotateY: [0, -90] }, { type: 'spring', visualDuration: 0.7, bounce: 0.12 });
   inside.querySelector('.fridge__paper').focus({ preventScroll: true });
+}
+
+// Сердечки летят внутри сцены: burst() рисует в body, а он под открытым окном.
+function flyHearts(scene) {
+  const heart = scene.querySelector('.ride__cabin svg');
+  const colors = ['var(--accent)', 'var(--rose)', 'var(--card)', 'var(--gold)'];
+  for (let i = 0; i < 18; i++) {
+    const el = heart.cloneNode(true);
+    const angle = (i / 18) * Math.PI * 2;
+    const distance = 60 + (i % 3) * 38;
+    el.classList.add('ride__heart');
+    el.style.color = colors[i % colors.length];
+    scene.append(el);
+    window.Motion.animate(el, {
+      x: [0, Math.cos(angle) * distance],
+      y: [0, Math.sin(angle) * distance * 0.8 + 24],
+      rotate: [0, (i % 2 ? 1 : -1) * 35],
+      scale: [0.3, 1 + (i % 3) * 0.35, 0.8],
+      opacity: [1, 1, 0],
+    }, { duration: 1.3 + (i % 3) * 0.15, ease: 'easeOut' }).then(() => el.remove());
+  }
+}
+
+// Круг в два нажатия: подъём и остановка наверху с запиской, потом сердечко — огоньки, звёзды, спуск и купон.
+// Угол и ход заката — CSS-переменные сцены: кабинки по ним же доворачиваются обратно и висят ровно.
+async function takeRide(event) {
+  const scene = event.currentTarget;
+  if (scene.disabled) return;
+  const ride = scene.closest('.ride');
+  const hint = ride.querySelector('.ride__hint');
+  const coupon = ride.querySelector('.ride__coupon');
+  const still = reducedMotion || !window.Motion;
+  const turn = (value) => {
+    scene.style.setProperty('--turn', `${value * 360}deg`);
+    scene.style.setProperty('--dusk', value);
+  };
+  const go = (from, to, duration) => still
+    ? turn(to)
+    : window.Motion.animate(from, to, { duration, ease: [0.45, 0, 0.3, 1], onUpdate: turn });
+
+  if (!scene.classList.contains('is-top')) {
+    scene.disabled = true;
+    hint.style.visibility = 'hidden';
+    await go(0, 0.5, 2.6);
+    scene.classList.add('is-top');
+    scene.setAttribute('aria-label', 'Тут целуемся. Нажми на сердечко');
+    hint.textContent = 'Нажми на сердечко';
+    hint.style.visibility = '';
+    scene.disabled = false;
+    return scene.focus({ preventScroll: true });
+  }
+
+  scene.disabled = true;
+  hint.style.visibility = 'hidden';
+  scene.classList.add('is-lit');
+  if (!still) {
+    flyHearts(scene);
+    // Записка и огоньки успевают сыграть до того, как колесо тронется.
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+  }
+  scene.classList.remove('is-top');
+  await go(0.5, 1, 2.6);
+  if (!scene.isConnected) return;
+  hint.hidden = true;
+  coupon.hidden = false;
+  coupon.focus({ preventScroll: true });
+  if (!still) window.Motion.animate(coupon, { opacity: [0, 1], y: [24, 0] }, { type: 'spring', visualDuration: 0.5, bounce: 0.25 });
 }
 
 async function openLetter(event) {

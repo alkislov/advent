@@ -732,6 +732,170 @@ body {
 }
 .fridge__note svg { position: absolute; top: -11px; left: 50%; width: 24px; height: 24px; margin-left: -12px; color: var(--accent); fill: currentColor; }
 
+/* Колесо обозрения: купон с полем wheel. --turn — угол колеса, --dusk — ход заката от 0 до 1 (их ведёт takeRide). */
+.ride__scene {
+  --turn: 0deg;
+  --dusk: 0;
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.12;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--lilac), var(--rose) 55%, var(--peach));
+  box-shadow: inset 0 0 0 1px var(--glass-edge), 0 16px 30px -18px var(--shadow);
+  overflow: hidden;
+  cursor: pointer;
+}
+.ride__scene:disabled { cursor: default; }
+.ride__scene:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.ride__scene > span { position: absolute; }
+.ride__dusk {
+  inset: 0;
+  background: linear-gradient(180deg, var(--night), var(--plum) 45%, var(--accent) 72%, var(--peach));
+  opacity: var(--dusk);
+}
+.ride__sun {
+  left: 14%;
+  bottom: 16%;
+  width: 17%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--card), var(--gold));
+  box-shadow: 0 0 34px var(--gold-glow);
+  translate: 0 calc(-190% + var(--dusk) * 230%);
+}
+.ride__stars { inset: 0; }
+.ride__stars i {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 0 6px var(--card);
+  opacity: 0;
+  scale: 0;
+  transition: opacity 0.4s, scale 0.5s var(--ease-spring);
+  transition-delay: calc(var(--i) * 90ms);
+}
+.ride__scene.is-lit .ride__stars i { opacity: 0.9; scale: 1; }
+/* Огоньки бегут по ободу: каждый — точка на верхнем конце своего радиуса. */
+.ride__bulb { position: absolute; inset: 0; }
+.ride__bulb::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: calc(50% - 2.5px);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--gold) 45%, var(--card));
+  box-shadow: 0 0 8px 2px var(--gold);
+  opacity: 0;
+  transition: opacity 0.2s;
+  transition-delay: calc(var(--i) * 40ms);
+}
+.ride__scene.is-lit .ride__bulb::before { opacity: 1; }
+.ride__heart {
+  position: absolute;
+  left: calc(50% - 9px);
+  top: 10%;
+  z-index: 3;
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+  pointer-events: none;
+}
+.ride__note {
+  left: 50%;
+  top: 25%;
+  z-index: 2;
+  padding: 9px 16px;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 8px 18px -6px var(--shadow);
+  color: var(--paper-ink);
+  font: 700 18px/1.2 var(--font-display);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 8px) scale(0.8);
+  transform-origin: 50% 0;
+  transition: opacity 0.25s, transform 0.45s var(--ease-spring);
+}
+.ride__note::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: calc(50% - 6px);
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: inherit;
+  rotate: 45deg;
+}
+.ride__scene.is-top .ride__note { opacity: 1; transform: translate(-50%, 0); }
+.ride__scene.is-top .ride__cabin:has(svg) { animation: ride-sway 1.8s ease-in-out infinite; }
+.ride__scene.is-top .ride__cabin svg { animation: ride-beat 0.9s ease-in-out infinite; }
+@keyframes ride-sway { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+@keyframes ride-beat { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.22); } }
+.ride__sea {
+  inset: auto 0 0;
+  height: 16%;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--plum) 70%, var(--lilac)), var(--night));
+}
+.ride__legs {
+  left: 50%;
+  top: 46%;
+  bottom: 5%;
+  width: 44%;
+  translate: -50% 0;
+  background: var(--paper);
+  clip-path: polygon(48% 0, 52% 0, 100% 100%, 95% 100%, 50% 9%, 5% 100%, 0 100%);
+}
+.ride__wheel {
+  left: 50%;
+  top: 46%;
+  width: 66%;
+  aspect-ratio: 1;
+  margin: -33% 0 0 -33%;
+  border: 4px solid var(--paper);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 7px transparent, inset 0 0 0 9px color-mix(in srgb, var(--paper) 60%, transparent), 0 0 calc(var(--dusk) * 26px) var(--gold-glow);
+  rotate: var(--turn);
+}
+.ride__wheel::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 11px);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--paper);
+}
+.ride__spoke { position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; background: color-mix(in srgb, var(--paper) 75%, transparent); }
+.ride__cabin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 13%;
+  aspect-ratio: 1;
+  margin: -6.5% 0 0 -6.5%;
+  border: 2px solid var(--paper);
+  border-radius: 35% 35% 50% 50%;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) calc(var(--dusk) * 75%), var(--paper)) 48%, var(--plum) 48%);
+  color: var(--paper);
+  rotate: calc(var(--turn) * -1);
+}
+.ride__cabin:nth-of-type(odd) { background: linear-gradient(180deg, color-mix(in srgb, var(--gold) calc(var(--dusk) * 75%), var(--paper)) 48%, var(--rose) 48%); }
+.ride__wheel .ride__cabin:has(svg) { width: 19%; margin: -9.5% 0 0 -9.5%; background: var(--accent); z-index: 1; }
+.ride__cabin svg { width: 58%; height: 58%; fill: currentColor; }
+@media (min-width: 640px) {
+  .ride__scene { aspect-ratio: 1.38; }
+  .ride__wheel { width: 54%; margin: -27% 0 0 -27%; }
+}
+.ride__coupon { margin-top: 14px; outline: none; }
+.ride__coupon .coupon { animation: none !important; }
+
 /* Газетные вырезки: каждая буква — отдельный клочок бумаги своим шрифтом. */
 .collage { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px; margin: 0; line-height: 1; }
 .collage span {
