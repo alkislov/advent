@@ -214,7 +214,7 @@ function showAlbum(overlay) {
       <h3 class="album__heading">Все 31 день</h3>
       ${days.map((entry) => `<article class="album__day">
         <p class="sheet__kicker">${entry.day} декабря</p>
-        ${bodyHtml({ ...entry, fridge: undefined, wheel: undefined })}
+        ${bodyHtml({ ...entry, fridge: undefined, wheel: undefined, cards: undefined })}
       </article>`).join('')}
     </section>`;
   // В альбоме письмо сразу раскрыто: конверт открывается только в самом окошке.

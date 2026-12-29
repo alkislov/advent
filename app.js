@@ -47,6 +47,7 @@ const opened = loadOpened();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const finaleParam = params.has('finale');
 const finaleKey = `advent-${year}-finale`;
+const deckKey = `advent-${year}-deck`;
 let finalePending = false;
 
 const grid = document.querySelector('.calendar');
@@ -120,6 +121,7 @@ function openSheet(day) {
   body.querySelector('[data-letter]')?.addEventListener('click', openLetter);
   body.querySelector('[data-fridge]')?.addEventListener('click', openFridge);
   body.querySelector('[data-ride]')?.addEventListener('click', takeRide);
+  if (entry.cards) mountDeck(body, entry);
   window.lucide?.createIcons();
   sheet.showModal();
   const gift = body.querySelector('.gift');
@@ -523,6 +525,21 @@ function bodyHtml(entry) {
       </div>
     </div>`;
   }
+  if (entry.cards) {
+    return `<div class="deck">
+      <div class="deck__intro">${bodyHtml({ ...entry, cards: undefined })}</div>
+      <div class="deck__table">
+        <span class="deck__under" aria-hidden="true"></span>
+        <span class="deck__under" aria-hidden="true"></span>
+        <button class="deck__card" type="button">
+          <span class="deck__back">${DOODLES.replace('<svg', '<svg class="deck__doodles"')}<span class="deck__year">${year}</span></span>
+          <span class="deck__face" aria-live="polite" hidden><span class="deck__no"></span><span class="deck__question"></span><i data-lucide="heart"></i></span>
+        </button>
+      </div>
+      <p class="sheet__hint deck__hint"></p>
+      <button class="deck__link" type="button"></button>
+    </div>`;
+  }
   const trailer = embedPlayer(entry.trailer);
   return `<div class="task">
     <div class="task__head"><i data-lucide="sparkles"></i>Задание</div>
@@ -677,6 +694,62 @@ async function takeRide(event) {
   coupon.hidden = false;
   coupon.focus({ preventScroll: true });
   if (!still) window.Motion.animate(coupon, { opacity: [0, 1], y: [24, 0] }, { type: 'spring', visualDuration: 0.5, bounce: 0.25 });
+}
+
+// Колода вопросов. Номер карточки хранится на устройстве: закрыли окошко — продолжили с того же места.
+function mountDeck(body, entry) {
+  const questions = new TextDecoder().decode(Uint8Array.from(atob(entry.cards), (c) => c.charCodeAt(0))).split('\n').map(typograph);
+  const deck = body.querySelector('.deck');
+  const card = deck.querySelector('.deck__card');
+  const back = deck.querySelector('.deck__back');
+  const face = deck.querySelector('.deck__face');
+  const link = deck.querySelector('.deck__link');
+  const still = reducedMotion || !window.Motion;
+  let shown = Math.min(loadDeck(), questions.length);
+  let busy = false;
+
+  const render = () => {
+    const last = shown === questions.length;
+    back.hidden = shown > 0;
+    face.hidden = shown === 0;
+    deck.querySelector('.deck__intro').hidden = shown > 0;
+    deck.querySelector('.deck__no').textContent = `${shown} из ${questions.length}`;
+    deck.querySelector('.deck__question').textContent = questions[shown - 1] ?? '';
+    deck.querySelector('.deck__hint').textContent = shown === 0 ? 'Нажми, чтобы вытянуть карточку' : last ? 'Вот такой у нас был год))' : 'Ответили оба? Тяни следующую';
+    card.setAttribute('aria-disabled', String(last));
+    if (shown === 0) card.setAttribute('aria-label', 'Вытянуть карточку');
+    else card.removeAttribute('aria-label');
+    link.hidden = shown < 2;
+    link.textContent = last ? 'Начать сначала' : 'Вернуть предыдущую';
+    for (const [i, under] of deck.querySelectorAll('.deck__under').entries()) under.hidden = questions.length - shown <= i;
+  };
+  const go = async (next) => {
+    if (busy || next > questions.length) return;
+    busy = true;
+    const forward = next > shown;
+    if (!still) {
+      const { animate } = window.Motion;
+      if (forward && shown > 0) {
+        await animate(card, { x: '-70%', rotate: -10, opacity: 0 }, { duration: 0.26, ease: 'easeIn' });
+        face.hidden = true;
+        back.hidden = false;
+        animate(card, { x: 0, rotate: 0, opacity: 1 }, { duration: 0 });
+      }
+      await animate(card, { scaleX: 0, y: -10 }, { duration: 0.16, ease: 'easeIn' });
+    }
+    shown = next;
+    saveDeck(shown);
+    render();
+    if (forward && shown === 1) sheet.scrollTo({ top: 0 });
+    if (!still) await window.Motion.animate(card, { scaleX: 1, y: 0 }, { type: 'spring', visualDuration: 0.35, bounce: 0.25 });
+    busy = false;
+  };
+  card.addEventListener('click', () => go(shown + 1));
+  link.addEventListener('click', () => {
+    go(shown === questions.length ? 0 : shown - 1);
+    card.focus({ preventScroll: true });
+  });
+  render();
 }
 
 async function openLetter(event) {
@@ -1183,6 +1256,24 @@ function markUnboxed() {
     localStorage.setItem(unboxedKey, '1');
   } catch {
     // Приватный режим: в следующий раз коробка снова будет закрыта.
+  }
+}
+
+function loadDeck() {
+  if (preview) return 0;
+  try {
+    return Number(localStorage.getItem(deckKey)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveDeck(shown) {
+  if (preview) return;
+  try {
+    localStorage.setItem(deckKey, shown);
+  } catch {
+    // Приватный режим: колода просто начнётся сначала.
   }
 }
 
