@@ -105,7 +105,7 @@ function onDoor(door) {
   window.lucide?.createIcons();
   if (!reducedMotion) burst(door);
   markOpened(day);
-  finalePending = !preview && allOpened();
+  finalePending = day === 31;
   renderStatus();
   setTimeout(() => openSheet(day), reducedMotion ? 0 : 550);
 }
@@ -907,16 +907,13 @@ function renderStatus() {
   const bar = progress.querySelector('[role="progressbar"]');
   bar.setAttribute('aria-valuenow', done);
   bar.setAttribute('aria-valuetext', `открыто ${done} из ${total}`);
-  const missed = !preview && today >= new Date(year, 11, 31) ? 31 - done : 0;
   const behind = days.filter((d) => isUnlocked(d.day) && !isToday(d.day) && !opened.has(d.day)).length;
   const todoCount = days.filter((d) => d.todo).length + (window.ADVENT.finale.todo ? 1 : 0);
   const note = document.querySelector('[data-progress-note]');
-  note.hidden = !preview && !missed && !behind;
+  note.hidden = !preview && !behind;
   note.textContent = preview
     ? `Режим просмотра: всё открыто, отметки не сохраняются. Дописать: ${todoCount}`
-    : missed
-      ? `Чтобы увидеть сюрприз, открой ещё ${missed} ${plural(missed, 'окошко', 'окошка', 'окошек')}`
-      : `${behind} ${plural(behind, 'окошко', 'окошка', 'окошек')} за прошлые дни ${plural(behind, 'ждёт', 'ждут', 'ждут')} тебя`;
+    : `${behind} ${plural(behind, 'окошко', 'окошка', 'окошек')} за прошлые дни ${plural(behind, 'ждёт', 'ждут', 'ждут')} тебя`;
   document.querySelector('[data-surprise]').hidden = !finaleAvailable();
 }
 
@@ -941,12 +938,8 @@ function startCountdown() {
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && update());
 }
 
-function allOpened() {
-  return days.every((d) => opened.has(d.day));
-}
-
 function finaleAvailable() {
-  return preview ? finaleParam : allOpened();
+  return preview ? finaleParam : opened.has(31);
 }
 
 function finaleSeen() {
