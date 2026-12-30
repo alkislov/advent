@@ -1382,11 +1382,14 @@ body {
   width: 100%;
   min-height: 48px;
   margin-top: 18px;
+  border: 0;
   border-radius: var(--r-pill);
   background: var(--plum);
   color: var(--plum-ink);
+  font: inherit;
   font-weight: 600;
   text-decoration: none;
+  cursor: pointer;
 }
 .button:hover { background: var(--plum-hover); }
 .button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

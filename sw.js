@@ -1,8 +1,8 @@
 // Офлайн-кэш. Работает только в собранной версии: scripts/build.mjs подставляет версию и список файлов.
 // Страница и тексты — сначала из сети (чтобы правки доходили сразу), без сети — из кэша.
 // Остальное (стили, скрипты с ?v=, шрифты, картинки, фото) — сначала из кэша.
-const CACHE = 'advent-f07aad79';
-const PRECACHE = ["./","index.html","favicon.svg?v=f07aad79","icons/apple-touch-icon.png?v=f07aad79","styles.css?v=f07aad79","vendor/icons.js?v=f07aad79","vendor/motion.js?v=f07aad79","content.js?v=f07aad79","unlock.js?v=f07aad79","app.js?v=f07aad79","finale.js?v=f07aad79","favicon.svg","fonts/Allo-subset.woff2","fonts/roboto-cyrillic.woff2","fonts/roboto-latin.woff2","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","manifest.webmanifest"];
+const CACHE = 'advent-2cb9e77c';
+const PRECACHE = ["./","index.html","favicon.svg?v=2cb9e77c","icons/apple-touch-icon.png?v=2cb9e77c","styles.css?v=2cb9e77c","vendor/icons.js?v=2cb9e77c","vendor/motion.js?v=2cb9e77c","content.js?v=2cb9e77c","unlock.js?v=2cb9e77c","app.js?v=2cb9e77c","finale.js?v=2cb9e77c","favicon.svg","fonts/Allo-subset.woff2","fonts/roboto-cyrillic.woff2","fonts/roboto-latin.woff2","icons/apple-touch-icon.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","manifest.webmanifest"];
 const NETWORK_TIMEOUT = 3000;
 
 self.addEventListener('install', (event) => {
