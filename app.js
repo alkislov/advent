@@ -141,7 +141,8 @@ async function loadPhoto(img) {
     img.src = await photoUrls.get(src);
   } catch {
     photoUrls.delete(src);
-    img.closest('.photo, .snap').classList.add('is-missing');
+    img.dispatchEvent(new Event('error'));
+    img.closest('.photo, .snap')?.classList.add('is-missing');
   }
 }
 

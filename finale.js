@@ -1,4 +1,4 @@
-// Финал: окошки слетаются в сердце, салют, логотип, секретное послание и альбом декабря.
+// Финал: окошки слетаются в сердце и переворачиваются в фото, салют, секретное послание и альбом декабря.
 // Использует общие функции и данные из app.js.
 
 function startFinale() {
@@ -30,9 +30,12 @@ function startFinale() {
   document.body.classList.add('has-finale');
   window.lucide?.createIcons();
 
-  const stopFireworks = reducedMotion ? () => {} : startFireworks(overlay.querySelector('.finale__sky'));
+  let stopFireworks = () => {};
   const onKey = (event) => {
-    if (event.key === 'Escape') close();
+    if (event.key !== 'Escape') return;
+    const view = overlay.querySelector('.finale__view:not(.is-closing)');
+    if (view) return view.click();
+    close();
   };
   const close = () => {
     stopFireworks();
@@ -48,7 +51,11 @@ function startFinale() {
   overlay.querySelector('[data-album]').addEventListener('click', () => showAlbum(overlay));
   overlay.querySelector('.finale__close').focus();
 
-  formHeart(overlay);
+  formHeart(overlay, () => {
+    if (!overlay.isConnected || overlay.classList.contains('is-closing')) return;
+    overlay.classList.add('is-formed');
+    if (!reducedMotion) stopFireworks = startFireworks(overlay.querySelector('.finale__sky'));
+  });
   if (!preview) {
     try {
       localStorage.setItem(finaleKey, 'seen');
@@ -58,48 +65,148 @@ function startFinale() {
   }
 }
 
-// Каждое окошко летит со своего места в календаре в точку на контуре сердца.
-function formHeart(overlay) {
+// Окошки летят со своих мест в контур сердца, внутри появляется логотип. Потом они по очереди
+// перелетают в сплошное сердце и переворачиваются: на обороте ваши фото.
+function formHeart(overlay, onFormed) {
   const stage = overlay.querySelector('.finale__stage');
   const heart = overlay.querySelector('.finale__heart');
   const box = stage.getBoundingClientRect();
   const size = Math.min(box.width, box.height);
   const scale = size / 34;
   // Шаг между точками ≥ 2,25 единицы контура: плитка 2,1 единицы не задевает соседей.
-  const tile = scale * 2.1;
+  const small = scale * 2.1;
+  const step = size / 7;
+  const tile = step * 0.94;
   const cx = box.width / 2;
   const cy = box.height / 2;
   stage.style.setProperty('--cy', `${cy - scale * 2}px`);
   heart.style.transformOrigin = `${cx}px ${cy}px`;
 
+  const { photos } = days.find((d) => d.day === 17);
   const doors = [...grid.querySelectorAll('.door')].sort((a, b) => a.dataset.day - b.dataset.day);
   const points = heartPoints(doors.length);
-  const lastLanding = doors.reduce((latest, door, i) => {
-    const rect = door.getBoundingClientRect();
+  const tiles = doors.map((door, i) => {
+    const photo = photos[window.ADVENT.finale.heart[i] - 1];
     const palette = [...door.classList].find((c) => /^door--(lilac|rose|pearl|peach|plum)$/.test(c));
-    const x = cx + points[i][0] * scale;
-    const y = cy - (points[i][1] + 2.5) * scale;
-    const el = document.createElement('div');
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.disabled = true;
     el.className = `finale__tile ${palette}`;
-    el.textContent = door.dataset.day;
+    el.setAttribute('aria-label', `Открыть крупно: фото ${i + 1}`);
+    el.innerHTML = `<span class="finale__card"><span class="finale__number">${door.dataset.day}</span><img class="finale__face" data-src="${esc(photo.thumb)}" alt="" draggable="false"></span>`;
+    el.addEventListener('click', () => openPhoto(overlay, el, photo));
+    const img = el.querySelector('img');
+    // Фото не загрузилось — плитка остаётся с числом.
+    const loaded = new Promise((resolve) => {
+      img.addEventListener('load', () => resolve(true), { once: true });
+      img.addEventListener('error', () => resolve(false), { once: true });
+    });
+    const [column, row] = HEART_CELLS[i];
+    const x = cx + column * step;
+    const y = cy + (row - 3) * step;
     heart.append(el);
-    const delay = reducedMotion ? 0 : 300 + i * 35;
-    const duration = reducedMotion ? 0 : 1500;
+    return { el, loaded, x, y, from: door.getBoundingClientRect(), outlineX: cx + points[i][0] * scale, outlineY: cy - (points[i][1] + 2.5) * scale };
+  });
+  loadInOrder(tiles.map(({ el }) => el.querySelector('img')));
+
+  const square = (x, y, side) => ({ left: `${x - side / 2}px`, top: `${y - side / 2}px`, width: `${side}px`, height: `${side}px`, fontSize: `${side * 0.45}px` });
+  const flip = async ({ el, loaded }) => {
+    if (!(await loaded)) return;
+    el.disabled = false;
+    el.classList.add('is-photo');
+  };
+  if (reducedMotion) {
+    for (const item of tiles) {
+      Object.assign(item.el.style, square(item.x, item.y, tile));
+      flip(item);
+    }
+    return onFormed();
+  }
+
+  tiles.forEach(({ el, from, outlineX, outlineY }, i) => {
+    const landing = square(outlineX, outlineY, small);
+    Object.assign(el.style, landing);
     el.animate([
-      { left: `${rect.left - box.left}px`, top: `${rect.top - box.top}px`, width: `${rect.width}px`, height: `${rect.height}px`, fontSize: `${Math.min(rect.width, rect.height) * 0.4}px`, transform: 'rotate(0deg)' },
+      { left: `${from.left - box.left}px`, top: `${from.top - box.top}px`, width: `${from.width}px`, height: `${from.height}px`, fontSize: `${Math.min(from.width, from.height) * 0.4}px`, transform: 'rotate(0deg)' },
       { offset: 0.6, transform: `rotate(${Math.round(Math.random() * 80 - 40)}deg)` },
-      { left: `${x - tile / 2}px`, top: `${y - tile / 2}px`, width: `${tile}px`, height: `${tile}px`, fontSize: `${tile * 0.45}px`, transform: 'rotate(0deg)' },
-    ], { duration, delay, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'both' });
-    return Math.max(latest, delay + duration);
-  }, 0);
+      { ...landing, transform: 'rotate(0deg)' },
+    ], { duration: 1500, delay: 300 + i * 35, easing: 'cubic-bezier(0.5, 0, 0.2, 1)', fill: 'backwards' });
+  });
+  const outlined = 300 + (tiles.length - 1) * 35 + 1500;
 
   setTimeout(() => {
-    overlay.classList.add('is-formed');
-    if (reducedMotion) return;
+    overlay.classList.add('is-outlined');
     const logo = overlay.querySelector('.finale__logo').getBoundingClientRect();
     sparks(logo.left + logo.width / 2, logo.top + logo.height / 2, 18);
-  }, lastLanding);
+  }, outlined);
+
+  // Сначала числа встают в сплошное сердце, потом по нему идёт волна переворотов.
+  const turning = outlined + 1200;
+  setTimeout(() => {
+    overlay.classList.add('is-turning');
+    tiles.forEach((item, i) => {
+      const { el, x, y, outlineX, outlineY } = item;
+      const start = `translate(${outlineX - x}px, ${outlineY - y}px) scale(${small / tile})`;
+      Object.assign(el.style, square(x, y, tile));
+      el.animate([{ transform: start }, { transform: 'none' }], { duration: 700, delay: i * 8, easing: 'cubic-bezier(0.34, 1.3, 0.64, 1)', fill: 'backwards' });
+      setTimeout(() => flip(item), 1100 + i * 55);
+    });
+  }, turning);
+
+  setTimeout(onFormed, turning + 1100 + (tiles.length - 1) * 55 + 700);
 }
+
+// Фото из сердца крупно: вырастает из своей плитки, закрывается нажатием или Esc.
+async function openPhoto(overlay, tile, photo) {
+  if (overlay.querySelector('.finale__view')) return;
+  const view = document.createElement('button');
+  view.type = 'button';
+  view.className = 'finale__view';
+  view.setAttribute('aria-label', 'Закрыть фото');
+  view.innerHTML = '<img alt="" draggable="false">';
+  const img = view.querySelector('img');
+  const close = () => {
+    view.classList.add('is-closing');
+    tile.focus({ preventScroll: true });
+    setTimeout(() => view.remove(), reducedMotion ? 0 : 200);
+  };
+  view.addEventListener('click', close, { once: true });
+  view.addEventListener('keydown', (event) => {
+    if (event.key === 'Tab') event.preventDefault();
+  });
+  overlay.append(view);
+  view.focus({ preventScroll: true });
+
+  // Большое фото ждём недолго: на медленном интернете сначала показываем маленькое.
+  const full = new Image();
+  full.dataset.src = photo.src;
+  const loaded = new Promise((resolve) => full.addEventListener('load', resolve, { once: true }));
+  loadPhoto(full);
+  loaded.then(() => { img.src = full.src; });
+  await Promise.race([loaded, new Promise((resolve) => setTimeout(resolve, 400))]);
+  img.src = full.complete && full.naturalWidth ? full.src : tile.querySelector('img').src;
+  await img.decode().catch(() => {});
+  img.classList.add('is-ready');
+  if (reducedMotion || !window.Motion) return;
+  const from = tile.getBoundingClientRect();
+  const to = img.getBoundingClientRect();
+  window.Motion.animate(img, {
+    x: [from.left + from.width / 2 - to.left - to.width / 2, 0],
+    y: [from.top + from.height / 2 - to.top - to.height / 2, 0],
+    scale: [from.width / to.width, 1],
+  }, { type: 'spring', visualDuration: 0.4, bounce: 0.2 });
+}
+
+// Сплошное сердце из 31 плитки: [столбец от середины, ряд].
+const HEART_CELLS = [
+  [-2, -1, 1, 2],
+  [-3, -2, -1, 0, 1, 2, 3],
+  [-3, -2, -1, 0, 1, 2, 3],
+  [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5],
+  [-1.5, -0.5, 0.5, 1.5],
+  [-0.5, 0.5],
+  [0],
+].flatMap((columns, row) => columns.map((column) => [column, row]));
 
 // n точек на контуре сердца на равном расстоянии друг от друга: по самой формуле
 // точки сгущаются у выемки сверху и у кончика снизу, и плитки там налезают.
